@@ -4,7 +4,8 @@ import {
   isSendableWhatsAppPhone,
   managerPhonesForStore,
   postToStoreGroups,
-  sendWhatsAppMessage,
+  sendWhatsAppTextOrTemplate,
+  type TemplateFallback,
 } from '../whatsappMessaging';
 import { logApp, logAppError, serializeError } from '../requestLog';
 import {
@@ -14,7 +15,16 @@ import {
 } from './connection';
 import { gmailClientFromRefreshToken } from './oauth';
 import { channelsForGmailHits } from './rules';
-import { formatGmailHitsDigest, scanGmailForActionItems } from './scan';
+import { formatGmailHitsDigest, scanGmailForActionItems, type GmailHit } from './scan';
+
+/** `email_rule_match` template: "An email matched the alert rule you set up for {store}: {summary}. Reply …" */
+export function emailAlertFallback(storeName: string, hits: GmailHit[]): TemplateFallback {
+  const first = hits[0];
+  const sender = first.from.replace(/\s*<[^>]*>\s*$/, '').replace(/^"|"$/g, '').trim() || first.from;
+  const more = hits.length - 1;
+  const summary = `${sender} - ${first.subject}${more > 0 ? ` (+${more} more)` : ''}`;
+  return { name: 'email_rule_match', params: [storeName, summary], holdForReply: true };
+}
 
 /** WhatsApp DMs for this store’s owners (includes owner phone linked from another business). */
 async function whatsappTargetsForStore(
@@ -111,8 +121,10 @@ export async function runGmailActionDigests(
           logApp('gmail.digest', { storeId: row.storeId, ok: false, reason: 'no_whatsapp_target' });
           continue;
         }
+        const store = await prisma.storeConfig.findUnique({ where: { storeId: row.storeId }, select: { storeName: true } });
+        const template = emailAlertFallback(store?.storeName || row.storeId, hits);
         for (const target of targets) {
-          const ok = await sendWhatsAppMessage(prisma, target.phoneE164, text, target.storeId);
+          const ok = await sendWhatsAppTextOrTemplate(prisma, target.phoneE164, text, target.storeId, template);
           if (ok) sentHere += 1;
         }
       }

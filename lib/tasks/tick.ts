@@ -4,7 +4,10 @@ import {
   postToStoreGroups,
   sendWelcomeTemplate,
   sendWhatsAppMessage,
+  sendWhatsAppTextOrTemplate,
+  type TemplateFallback,
 } from '../whatsappMessaging';
+import { formatLocalTime } from './time';
 import { maybeMorningDepositText } from '../understanding/depositDue';
 import { releaseAwaitingCloses } from '../understanding/awaitingText';
 import { maybeThursdayHoursText } from '../understanding/hoursDigest';
@@ -124,6 +127,18 @@ const toMessageRun = (run: RunRow, instructions?: string | null): MessageRun => 
   fallback: run.fallback,
 });
 
+/** `task_due` template: "Reminder for {store}: {task} is due at {time}." — used when the 24-hour window has closed. */
+export function taskDueFallback(storeName: string, runs: Array<{ title: string; dueAt: Date }>, timeZone: string): TemplateFallback {
+  const first = runs[0];
+  const more = runs.length - 1;
+  const title = more > 0 ? `${first.title} (+${more} more task${more === 1 ? '' : 's'})` : first.title;
+  return {
+    name: 'task_due',
+    params: [storeName, title, formatLocalTime(first.dueAt, timeZone)],
+    holdForReply: true,
+  };
+}
+
 /** Why WhatsApp task alerts may not land — used by Send alerts / test alert UI. */
 export async function diagnoseTaskAlertDelivery(
   prisma: PrismaClient,
@@ -212,18 +227,20 @@ export async function sendTaskAlertTest(
   }
   const store = await prisma.storeConfig.findUnique({
     where: { storeId },
-    select: { storeName: true },
+    select: { storeName: true, timezone: true },
   });
   const storeName = store?.storeName || storeId;
+  const timeZone = store?.timezone || 'America/New_York';
   const text = [
     `✅ ${storeName} · opsAi test alert`,
     'Task reminders are connected for this business.',
     'When a shift task is due, staff get a WhatsApp message like this. Reply with the task number and proof (photo or “1 done”).',
   ].join('\n');
-  let sent = await deliverToStore(prisma, storeId, text);
+  const testTemplate = taskDueFallback(storeName, [{ title: 'opsAi test alert', dueAt: new Date() }], timeZone);
+  let sent = await deliverToStore(prisma, storeId, text, testTemplate);
   let welcomed = 0;
   let hint = delivery.hint;
-  // Free-form fails outside Meta's 24h window — nudge with the approved welcome template instead.
+  // task_due can be missing on another Meta account; the welcome template still opens the window.
   if (sent === 0 && delivery.groupCount === 0) {
     for (const phone of await alertDmPhones(prisma, storeId)) {
       if (await sendWelcomeTemplate(prisma, phone, { storeId, storeName })) welcomed += 1;
@@ -241,7 +258,12 @@ export async function sendTaskAlertTest(
  * Owners/managers are not CC'd on every due/remind — they get brief daily/weekly summaries.
  * If there is no staff listing, fall back to owners/managers, then manager phones.
  */
-export async function deliverToStore(prisma: PrismaClient, storeId: string, text: string): Promise<number> {
+export async function deliverToStore(
+  prisma: PrismaClient,
+  storeId: string,
+  text: string,
+  template?: TemplateFallback
+): Promise<number> {
   const posted = await postToStoreGroups(prisma, storeId, text);
   if (posted > 0) return posted;
 
@@ -254,14 +276,14 @@ export async function deliverToStore(prisma: PrismaClient, storeId: string, text
   for (const member of targets) {
     if (seen.has(member.phoneE164)) continue;
     seen.add(member.phoneE164);
-    if (await sendWhatsAppMessage(prisma, member.phoneE164, text, storeId)) sent += 1;
+    if (await sendWhatsAppTextOrTemplate(prisma, member.phoneE164, text, storeId, template)) sent += 1;
   }
   if (sent > 0) return sent;
   const fallback = await managerPhonesForStore(prisma, storeId);
   for (const phone of fallback) {
     if (seen.has(phone)) continue;
     seen.add(phone);
-    if (await sendWhatsAppMessage(prisma, phone, text, storeId)) sent += 1;
+    if (await sendWhatsAppTextOrTemplate(prisma, phone, text, storeId, template)) sent += 1;
   }
   return sent;
 }
@@ -377,7 +399,9 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
   const fresh = live.filter((r) => !r.alertedAt);
   if (fresh.length > 0) {
     const text = alertMessage(store.storeName, fresh.map((r) => toMessageRun(r, byId.get(r.templateId)?.instructions)), timeZone);
-    const ok = alertsOn ? (await deliverToStore(prisma, storeId, text)) > 0 : true;
+    const ok = alertsOn
+      ? (await deliverToStore(prisma, storeId, text, taskDueFallback(store.storeName, fresh, timeZone))) > 0
+      : true;
     if (ok) {
       await prisma.taskRun.updateMany({ where: { id: { in: fresh.map((r) => r.id) } }, data: { alertedAt: now } });
       fresh.forEach((r) => (r.alertedAt = now));

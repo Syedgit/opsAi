@@ -11,7 +11,7 @@ import {
 } from './autoLinkWhatsAppGroup';
 import { resolveStoreIdForIncomingMessage } from './whatsappStoreResolution';
 import { handleWhatsAppCommand, isWhatsAppCommand } from './whatsappCommands';
-import { sendWhatsAppMessage } from './whatsappMessaging';
+import { releaseHeldMessages, sendWhatsAppMessage } from './whatsappMessaging';
 import { createOpenAiUnderstander } from './understanding/extractor';
 import { understandAndRespond } from './understanding/service';
 import { routeIntent } from './understanding/intent';
@@ -107,6 +107,8 @@ export async function processWhatsAppMessage(
     hasText: Boolean(messageText.trim()),
     hasGroup: Boolean(input.groupId),
   });
+
+  if (!input.groupId) await releaseHeldMessages(prisma, phoneE164);
 
   try {
     await handleInboundWhatsApp(prisma, input, from);

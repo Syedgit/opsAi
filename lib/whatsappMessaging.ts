@@ -171,6 +171,81 @@ export async function sendWhatsAppMessage(
   return postText(prisma, { to, group: false }, message, storeId);
 }
 
+/** Meta rejects template values with newlines, tabs, more than four spaces in a row, or very long text. */
+export function templateParam(value: string, max = 200): string {
+  const flat = value.replace(/[\r\n\t]+/g, ' · ').replace(/ {2,}/g, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat || '-';
+}
+
+export type TemplateFallback = { name: string; params: string[]; holdForReply?: boolean };
+
+const HELD_TYPE = 'held_for_reply';
+const HELD_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * Free-form first. Outside the 24-hour window, send the approved template instead; with
+ * `holdForReply` the full text is kept and goes out the next time that person writes to opsAi.
+ */
+export async function sendWhatsAppTextOrTemplate(
+  prisma: PrismaClient,
+  to: string,
+  message: string,
+  storeId: string | undefined,
+  fallback?: TemplateFallback
+): Promise<boolean> {
+  const direct = await postPayload(prisma, { to, group: false }, { type: 'text', text: { body: message } }, storeId);
+  if (direct.ok || !direct.windowClosed || !fallback) return direct.ok;
+  const params = fallback.params.map((p) => templateParam(p));
+  const nudge = await sendWhatsAppTemplate(prisma, to, fallback.name, params, storeId);
+  if (nudge.ok && fallback.holdForReply) {
+    try {
+      await prisma.messageLog.create({
+        data: {
+          messageId: `held:${to}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+          phoneE164: to,
+          storeId: storeId ?? null,
+          messageType: HELD_TYPE,
+          messageText: message,
+          processed: false,
+        },
+      });
+    } catch (error) {
+      logAppError('wa.hold', { to: maskPhone(to), ...serializeError(error) });
+    }
+  }
+  return nudge.ok;
+}
+
+/** They just wrote to us, so the window is open: send what was held behind a template. Never throws. */
+export async function releaseHeldMessages(prisma: PrismaClient, phoneE164: string): Promise<number> {
+  try {
+    const held = await prisma.messageLog.findMany({
+      where: {
+        phoneE164,
+        messageType: HELD_TYPE,
+        processed: false,
+        createdAt: { gte: new Date(Date.now() - HELD_MAX_AGE_MS) },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: 5,
+    });
+    let sent = 0;
+    for (const row of held) {
+      const claimed = await prisma.messageLog.updateMany({
+        where: { messageId: row.messageId, processed: false },
+        data: { processed: true },
+      });
+      if (claimed.count === 0 || !row.messageText) continue;
+      if (await sendWhatsAppMessage(prisma, phoneE164, row.messageText, row.storeId ?? undefined)) sent += 1;
+    }
+    if (sent > 0) logApp('wa.held_released', { to: maskPhone(phoneE164), sent });
+    return sent;
+  } catch (error) {
+    logAppError('wa.held_release', { to: maskPhone(phoneE164), ...serializeError(error) });
+    return 0;
+  }
+}
+
 /** Post to one of the store's WhatsApp groups. */
 export async function sendWhatsAppGroupMessage(
   prisma: PrismaClient,
