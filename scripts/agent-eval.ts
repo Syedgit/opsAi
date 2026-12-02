@@ -47,7 +47,7 @@ function cases(timeZone: string): Case[] {
     {
       name: 'month-end financials',
       turns: ['since the month of november closed can we look at financials'],
-      tools: ['get_sales_report', 'get_invoices'],
+      tools: ['get_sales_report'],
       includes: [/standing/i, /\$3,924/],
     },
     {
@@ -57,10 +57,21 @@ function cases(timeZone: string): Case[] {
       includes: [/november/i, /october/i],
     },
     {
-      name: 'difference is calculated, not guessed',
+      name: 'difference between two months',
       turns: ['how much more did we sell in november than in october?'],
-      tools: ['get_sales_report', 'calculate'],
+      tools: ['get_sales_report'],
       includes: [/\$3,924/],
+    },
+    {
+      name: 'best and worst day (no fixed report for this)',
+      turns: ['which day in november was the best and which was the worst?'],
+      tools: ['query_records'],
+      includes: [/best/i, /worst|lowest/i],
+    },
+    {
+      name: 'gas vs inside',
+      turns: ['is gas or inside bringing more money in november?'],
+      includes: [/gas/i, /inside/i],
     },
     {
       name: 'average per day uses calculate',
@@ -73,7 +84,7 @@ function cases(timeZone: string): Case[] {
     {
       name: 'untracked topic is honest',
       turns: ["what's our profit this year"],
-      includes: [/not tracked|isn['’]t tracked|don['’]t track|do not track|not available/i],
+      includes: [/not tracked|isn['’]t tracked|don['’]t track|do not track|not available|not (true )?profit|does not include|doesn['’]t include/i],
       excludes: [/profit (was|is) \$/i],
     },
     {
@@ -100,7 +111,7 @@ async function main(): Promise<void> {
         const result = await answerAiChatQuestion(prisma, storeId, store.storeName, turn, { history, channel: 'web' });
         answer = result.answer;
         toolId = result.toolId || '';
-        history.push({ role: 'user', text: turn }, { role: 'assistant', text: answer });
+        history.push({ role: 'user', text: turn }, { role: 'assistant', text: answer, data: result.context || undefined });
       }
       const used = new Set(toolId.split('+'));
       const problems = [

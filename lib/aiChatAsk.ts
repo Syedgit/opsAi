@@ -69,9 +69,11 @@ export async function loadWaThreadFromLog(
     });
     const turns: ChatTurn[] = [];
     for (const row of rows.reverse()) {
-      const answer = (row.extractedData as { answer?: unknown } | null)?.answer;
+      const saved = row.extractedData as { answer?: unknown; context?: unknown } | null;
+      const answer = saved?.answer;
       if (!row.messageText || typeof answer !== 'string' || !answer.trim()) continue;
-      turns.push({ role: 'user', text: row.messageText }, { role: 'assistant', text: answer });
+      const data = typeof saved?.context === 'string' && saved.context ? saved.context : undefined;
+      turns.push({ role: 'user', text: row.messageText }, { role: 'assistant', text: answer, data });
     }
     return turns;
   } catch {
@@ -541,6 +543,8 @@ export type CrewAnswer = {
   toolId?: string;
   /** Pass back to the next ask so follow-ups keep the same tool+slots. */
   lastAsk?: LastAskState | null;
+  /** What the agent fetched for this answer; stored with the reply so follow-ups build on it. */
+  context?: string;
 };
 
 /**
@@ -633,7 +637,7 @@ export async function answerAiChatQuestion(
       coverage: booksEnrolled ? await loadDataCoverage(prisma, storeId, timeZone) : undefined,
       channel,
       tools: agentToolDefs({ booksEnrolled, pack: options.pack, channel }),
-      execute: createToolExecutor(prisma, { storeId, storeName }, question),
+      execute: createToolExecutor(prisma, { storeId, storeName, timeZone, booksEnrolled }, question),
       env: options.env,
       client: options.agentClient,
     });
@@ -647,6 +651,7 @@ export async function answerAiChatQuestion(
         agent: AGENT_DISPLAY.books,
         toolId: agent.toolsUsed.length ? [...new Set(agent.toolsUsed)].join('+') : 'chat',
         lastAsk: agent.lastAsk ?? lastAskIn,
+        context: agent.context,
       };
     }
   }
@@ -835,7 +840,7 @@ export async function tryWhatsAppAiChat(
     summarize?: AiChatSummarizer;
   }
 ): Promise<
-  | { handled: true; answer: string; agentId: AgentId; toolId?: string; storeId: string }
+  | { handled: true; answer: string; agentId: AgentId; toolId?: string; storeId: string; context?: string }
   | { handled: false }
 > {
   if (input.groupId) return { handled: false };
@@ -919,12 +924,13 @@ export async function tryWhatsAppAiChat(
   if (result.skipped) return { handled: false };
   if (result.lastAsk) waLastAsk.set(key, result.lastAsk);
   pushWaThread(storeId, input.phoneE164, { role: 'user', text });
-  pushWaThread(storeId, input.phoneE164, { role: 'assistant', text: result.answer });
+  pushWaThread(storeId, input.phoneE164, { role: 'assistant', text: result.answer, data: result.context || undefined });
   return {
     handled: true,
     answer: result.answer,
     agentId: result.agentId,
     toolId: result.toolId,
     storeId,
+    context: result.context,
   };
 }

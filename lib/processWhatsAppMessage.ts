@@ -292,7 +292,7 @@ async function handleInboundWhatsApp(
           classification: 'AI_CHAT',
           processed: true,
           storeId: chatStoreId,
-          extractedData: { answer: chat.answer.slice(0, 2000) },
+          extractedData: { answer: chat.answer.slice(0, 2000), context: chat.context?.slice(0, 4500) ?? null },
         });
         return;
       }

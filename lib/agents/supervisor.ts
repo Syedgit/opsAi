@@ -18,7 +18,8 @@ import {
 export { parseStandingDayHint } from './dayHint';
 export type { LastAskState } from './lastAsk';
 
-export type ChatTurn = { role: 'user' | 'assistant'; text: string };
+/** `data` = what the agent fetched for an assistant reply (see turnContext), carried into follow-ups. */
+export type ChatTurn = { role: 'user' | 'assistant'; text: string; data?: string };
 
 /** One loader call in an ask plan (compound questions get multiple steps). */
 export type AskPlanStep = {

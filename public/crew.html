@@ -440,7 +440,9 @@
             .filter(function (m) { return m.text && m.text !== 'Thinking…'; })
             .slice(-10)
             .map(function (m) {
-                return { role: m.role === 'you' ? 'user' : 'assistant', text: m.text };
+                var turn = { role: m.role === 'you' ? 'user' : 'assistant', text: m.text };
+                if (m.data) turn.data = m.data;
+                return turn;
             });
     }
 
@@ -595,7 +597,7 @@
             const chip = (data.agent && data.agent !== who.name)
                 ? (data.agent + (data.toolId ? ' · ' + data.toolId : ''))
                 : (data.toolId ? String(data.toolId).replace(/_/g, ' ') : '');
-            thread.push({ role: 'agent', text: data.answer || 'No answer.', chip: chip || null });
+            thread.push({ role: 'agent', text: data.answer || 'No answer.', chip: chip || null, data: data.context || null });
         } catch (err) {
             thread.pop();
             thread.push({ role: 'agent', text: err.message || 'Could not ask.' });

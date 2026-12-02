@@ -280,6 +280,7 @@ export async function loadToolFacts(
         remaining: remainingOf(inv),
         due: paymentDueOn(inv) || null,
         invoiceNumber: inv.invoiceNumber || null,
+        printedDate: inv.invoiceDate || null,
       };
     });
     const lines = list.map(

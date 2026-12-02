@@ -7,7 +7,8 @@ import type { PrismaClient } from '@prisma/client';
 import { loadStoreReport, type StoreReport } from '../storeReport';
 import { addDaysLocal, localDateString } from '../tasks/time';
 import { evaluateArithmetic } from './calc';
-import { loadToolFacts, whoWorkedOnDate } from './tools/loaders';
+import { GROUP_KEYS, RECORD_SETS, queryRecords } from './records';
+import { loadToolFacts } from './tools/loaders';
 import { toolsForSupervisor, type CrewToolId, type ToolSlots } from './tools/catalog';
 import type { VerticalPack } from './packs';
 
@@ -16,9 +17,8 @@ const MAX_RESULT_CHARS = 7000;
 
 export type AgentToolName =
   | 'get_sales_report'
-  | 'get_invoices'
+  | 'query_records'
   | 'get_open_invoices'
-  | 'get_staff_schedule'
   | 'get_today_followups'
   | 'list_connectors'
   | 'list_gmail_rules'
@@ -34,9 +34,8 @@ export type AgentToolDef = {
 /** Which catalog tool gates each agent tool (packs and Books enrollment still apply). */
 const GATE: Record<AgentToolName, CrewToolId | null> = {
   get_sales_report: 'standing_report',
-  get_invoices: 'invoice_period_summary',
+  query_records: null,
   get_open_invoices: 'open_invoices',
-  get_staff_schedule: 'staff_schedule',
   get_today_followups: 'ops_today',
   list_connectors: 'list_connectors',
   list_gmail_rules: 'list_gmail_rules',
@@ -63,17 +62,32 @@ const DEFS: AgentToolDef[] = [
   {
     type: 'function',
     function: {
-      name: 'get_invoices',
-      description:
-        'Vendor invoices dated in a range: count, billed, paid vs open dollars, top vendors, last paid invoice (vendor, amount, date, method). Optional vendor filter and status (all | paid | open).',
+      name: 'query_records',
+      description: [
+        "Read any of the store's confirmed records for a date range (up to 366 days), filter them, and group them. Returns totals and per-group sums computed in code, plus the rows. Use it for anything the summary report does not answer directly: a vendor's history, best/worst days, weekday patterns, who worked when, overdue tasks, inspection scores, what was ordered.",
+        'Record sets (fields):',
+        '• closes — one row per day with a confirmed close (date, sales, inside, cash, card, gas, gallons, deposit, paidOuts, buying).',
+        '• bills — vendor invoices, filed on the day they were sent (date, vendor, invoiceNumber, printedDate, total, paid, open, dueDate, status open|paid).',
+        '• paid_outs — cash paid out of the till (date, label, vendor, amount, source).',
+        '• deposits — bank deposits written on closes or from deposit slips (date, amount, source, bank).',
+        '• orders — restock / order lists (date, vendor, lines, items).',
+        '• shifts — scheduled shifts, hours only, never pay (date, employee, start, end, hours).',
+        '• tasks — checklist tasks (date, title, category, status open|done|missed, dueTime, doneLate, outcome, reading, issue).',
+        '• inspections — inspection visits (date, percent, earned, possible, findings, topFindings).',
+      ].join('\n'),
       parameters: {
         type: 'object',
         properties: {
+          record: { type: 'string', enum: [...RECORD_SETS] },
           ...dateRange,
-          vendor: { type: 'string', description: 'Vendor name or part of it.' },
-          status: { type: 'string', enum: ['all', 'paid', 'open'] },
+          vendor: { type: 'string', description: 'Vendor (or paid-out label) contains this.' },
+          contains: { type: 'string', description: 'Any text field contains this (task title, employee, item, …).' },
+          status: { type: 'string', description: 'bills: open | paid. tasks: open | done | missed.' },
+          group_by: { type: 'string', enum: [...GROUP_KEYS], description: 'Sum and count per group.' },
+          sort: { type: 'string', description: 'Field and direction, e.g. "sales desc" or "date asc".' },
+          limit: { type: 'number', description: 'Rows to return (default 40, max 100). Totals and groups always cover every row.' },
         },
-        required: ['from', 'to'],
+        required: ['record', 'from', 'to'],
         additionalProperties: false,
       },
     },
@@ -86,19 +100,6 @@ const DEFS: AgentToolDef[] = [
       parameters: {
         type: 'object',
         properties: { vendor: { type: 'string' } },
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'get_staff_schedule',
-      description:
-        'Who worked / is working from the confirmed shift schedule (hours only, never pay). Give a date for one day; omit it for this week.',
-      parameters: {
-        type: 'object',
-        properties: { date: { type: 'string', description: 'YYYY-MM-DD' } },
         additionalProperties: false,
       },
     },
@@ -280,10 +281,12 @@ export function untrustedOperands(expression: string, allowedCents: Set<number>)
 
 export function createToolExecutor(
   prisma: PrismaClient,
-  store: { storeId: string; storeName: string },
+  store: { storeId: string; storeName: string; timeZone?: string; booksEnrolled?: boolean },
   question: string
 ): AgentToolExecutor {
   const { storeId, storeName } = store;
+  const timeZone = store.timeZone || 'America/New_York';
+  const booksEnrolled = store.booksEnrolled !== false;
   const facts = async (toolId: CrewToolId, slots: ToolSlots = {}) => {
     const loaded = await loadToolFacts(prisma, storeId, storeName, question, toolId, slots);
     if ('kind' in loaded) return loaded.kind === 'clarify' ? { note: loaded.message } : {};
@@ -300,25 +303,15 @@ export function createToolExecutor(
           lastAsk: from && to ? { toolId: 'standing_report', slots: { period: 'custom', from, to } } : null,
         };
       }
-      case 'get_invoices': {
-        const from = isoArg(args.from);
-        const to = isoArg(args.to) ?? from;
-        if (!from || !to) return { data: { error: 'from and to must be YYYY-MM-DD' } };
-        const status = args.status === 'paid' || args.status === 'open' ? args.status : 'all';
-        const slots: ToolSlots = { period: 'custom', from, to, vendor: str(args.vendor), status };
-        return { data: await facts('invoice_period_summary', slots), lastAsk: { toolId: 'invoice_period_summary', slots } };
-      }
+      case 'query_records':
+        try {
+          return { data: await queryRecords(prisma, { storeId, timeZone, booksEnrolled }, args) };
+        } catch (error) {
+          return { data: { error: error instanceof Error ? error.message : 'Could not read records' } };
+        }
       case 'get_open_invoices': {
         const slots: ToolSlots = { vendor: str(args.vendor) };
         return { data: await facts('open_invoices', slots), lastAsk: { toolId: 'open_invoices', slots } };
-      }
-      case 'get_staff_schedule': {
-        const date = isoArg(args.date);
-        if (date) {
-          const worked = await whoWorkedOnDate(prisma, storeId, date);
-          return { data: { store: storeName, date, ...worked } };
-        }
-        return { data: await facts('staff_schedule') };
       }
       case 'get_today_followups':
         return { data: await facts('ops_today') };

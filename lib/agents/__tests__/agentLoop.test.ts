@@ -98,9 +98,43 @@ describe('runAgentLoop', () => {
       answer: 'November sales were $3,924.40.',
       toolsUsed: ['get_sales_report'],
       lastAsk: { toolId: 'standing_report', slots: { period: 'custom', from: '2026-11-01', to: '2026-11-30' } },
+      context: 'get_sales_report({"from":"2026-11-01","to":"2026-11-30"}) → {"totals":{"sales":3924.4}}',
     });
     // Second model call sees the tool result.
     expect(JSON.stringify(calls[1].messages)).toContain('3924.4');
+  });
+
+  it('carries the data behind an earlier reply into the next turn and trusts its figures', async () => {
+    const { client, calls } = fakeClient([
+      { content: null, tool_calls: [call('calculate', { expression: '1362.97 + 0' })] },
+      { content: 'Total spending was $1,362.97, and Emporium was $120.00.' },
+    ]);
+    const result = await runAgentLoop({
+      ...base,
+      history: [
+        { role: 'user', text: 'expenses in november' },
+        { role: 'assistant', text: 'Buying was $1,362.97.', data: 'query_records(…) → {"rows":[{"vendor":"Emporium","total":120}]}' },
+      ],
+      question: 'and the total?',
+      client,
+      execute: async () => ({ data: { result: 1362.97 } }),
+    });
+    expect(JSON.stringify(calls[0].messages)).toContain('[Data behind this reply]');
+    expect(result).toMatchObject({ kind: 'answer', answer: 'Total spending was $1,362.97, and Emporium was $120.00.' });
+  });
+
+  it('sends reasoning settings to GPT-5 models and sampling settings to older ones', async () => {
+    const run = async (model: string) => {
+      const bodies: Array<Record<string, unknown>> = [];
+      const client: AgentChatClient = {
+        chat: { completions: { create: async (body) => (bodies.push(body as never), { choices: [{ message: { content: 'Anytime.' } }] }) } },
+      };
+      await runAgentLoop({ ...base, env: { OPENAI_AGENT_MODEL: model } as NodeJS.ProcessEnv, question: 'thanks', client, execute: async () => ({ data: {} }) });
+      return bodies[0];
+    };
+    expect(await run('gpt-5.4-mini')).toMatchObject({ reasoning_effort: 'none', max_completion_tokens: 6000 });
+    expect(await run('gpt-5.4-mini')).not.toHaveProperty('temperature');
+    expect(await run('gpt-4o')).toMatchObject({ temperature: 0.2 });
   });
 
   it('makes every question fetch data first, even a follow-up', async () => {

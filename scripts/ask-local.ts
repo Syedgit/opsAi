@@ -34,7 +34,7 @@ async function main(): Promise<void> {
       const started = Date.now();
       const result = await answerAiChatQuestion(prisma, storeArg, store.storeName, question, { history, channel: 'web' });
       console.log(`\n> ${question}\n[${result.agent} · ${result.toolId} · ${Date.now() - started}ms]\n${result.answer}`);
-      history.push({ role: 'user', text: question }, { role: 'assistant', text: result.answer });
+      history.push({ role: 'user', text: question }, { role: 'assistant', text: result.answer, data: result.context || undefined });
     }
   } finally {
     await prisma.$disconnect();

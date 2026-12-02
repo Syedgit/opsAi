@@ -16,6 +16,8 @@ const prisma = new PrismaClient();
 const TurnSchema = z.object({
   role: z.enum(['user', 'assistant']),
   text: z.string().trim().min(1).max(2000),
+  /** What the agent fetched for that reply; sent back so follow-ups build on the same data. */
+  data: z.string().max(4500).optional(),
 });
 
 const LastAskSchema = z
@@ -133,6 +135,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       agent: result.agent || AGENT_DISPLAY[agentId] || 'Books',
       toolId: result.toolId || (result.skipped ? 'clarify' : null),
       lastAsk: result.lastAsk ?? null,
+      context: result.context || null,
     });
   } catch (error) {
     logAppError('ask.data', serializeError(error));

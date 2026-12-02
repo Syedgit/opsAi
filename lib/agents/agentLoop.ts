@@ -14,6 +14,7 @@ const MAX_STEPS = 8;
 
 type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } };
 type AssistantMessage = { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] };
+type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high';
 type ToolChoice = 'auto' | 'none' | 'required' | { type: 'function'; function: { name: string } };
 type LoopMessage =
   | { role: 'system' | 'user'; content: string }
@@ -27,26 +28,45 @@ export type AgentChatClient = {
         model: string;
         messages: LoopMessage[];
         tools: AgentToolDef[];
-        tool_choice: 'auto' | 'none' | 'required' | { type: 'function'; function: { name: string } };
-        temperature: number;
-        max_tokens: number;
+        tool_choice: ToolChoice;
+        temperature?: number;
+        max_tokens?: number;
+        max_completion_tokens?: number;
+        reasoning_effort?: ReasoningEffort;
       }): Promise<{ choices: Array<{ message: { content: string | null; tool_calls?: ToolCall[] } }> }>;
     };
   };
 };
 
 export type AgentLoopResult =
-  | { kind: 'answer'; answer: string; toolsUsed: string[]; lastAsk: { toolId: CrewToolId; slots: ToolSlots } | null }
+  | {
+      kind: 'answer';
+      answer: string;
+      toolsUsed: string[];
+      lastAsk: { toolId: CrewToolId; slots: ToolSlots } | null;
+      /** Compact record of what was fetched this turn, kept with the reply so follow-ups can build on it. */
+      context: string;
+    }
   | { kind: 'skip' };
 
-export function agentModel(env: NodeJS.ProcessEnv): string | null {
-  return (
-    env.OPENAI_AGENT_MODEL?.trim() ||
-    env.OPENAI_EXTRACTION_MODEL?.trim() ||
-    env.OPENAI_TEXT_MODEL?.trim() ||
-    env.OPENAI_MODEL?.trim() ||
-    null
-  );
+export const DEFAULT_AGENT_MODEL = 'gpt-5.5';
+
+export function agentModel(env: NodeJS.ProcessEnv): string {
+  return env.OPENAI_AGENT_MODEL?.trim() || DEFAULT_AGENT_MODEL;
+}
+
+/** GPT-5 and o-series models reason before answering and take different sampling settings. */
+function isReasoningModel(model: string): boolean {
+  return /^(gpt-5|o\d)/i.test(model);
+}
+
+function samplingFor(model: string, env: NodeJS.ProcessEnv) {
+  if (!isReasoningModel(model)) return { temperature: 0.2, max_tokens: 900 };
+  const effort = env.OPENAI_AGENT_REASONING?.trim();
+  return {
+    max_completion_tokens: 6000,
+    reasoning_effort: (['none', 'minimal', 'low', 'medium', 'high'].includes(effort ?? '') ? effort : 'none') as ReasoningEffort,
+  };
 }
 
 function weekdayName(iso: string): string {
@@ -71,27 +91,27 @@ export function buildAgentSystem(input: {
     `Today is ${weekdayName(today)} ${today} (${input.timeZone}). Yesterday was ${yesterday}. This month so far: ${monthStart} to ${today}. Last month: ${lastMonthStart} to ${lastMonthEnd}.`,
     ...(input.coverage ? ['', 'Data on file:', input.coverage] : []),
     '',
+    'What the store tracks (all confirmed through WhatsApp or the app):',
+    '- Sales = the daily close total (inside sales + gas), with cash, card, gallons and the deposit written on it.',
+    '- Buying = vendor bills (invoices), paid or still open. Till expenses / paid-outs = cash paid out of the register.',
+    '- "Expenses", "spending" or "costs" usually means buying plus till expenses; give each and the total.',
+    '- Standing = sales − buying − till expenses. It is not profit: rent, wages, utilities and inventory are not tracked.',
+    '- Also: deposits, order lists, staff shifts (hours, never pay), checklist tasks, inspection scores, Gmail alert rules and connectors.',
+    '',
     'How to work:',
-    '- First decide what the owner is really after (a number, a comparison, a reason, a to-do, a setup change) and what would fully answer it. Then fetch exactly that.',
-    '- You can call several tools at once, look at the results, and call more before answering. If a result is empty or surprising, check a nearby period or a related tool before concluding.',
-    '- Comparisons ("vs", "compare", "more than", "up or down"): fetch both periods, then use calculate for the difference and percent change, and say which is higher.',
-    '- "Why" questions (why is standing low, why are sales down): look at the per-day rows, missing closes, buying and expenses in the result and point to the concrete driver. Say plainly when the data cannot explain it.',
-    '- Averages and trends: use calculate (e.g. total sales / days with a close) and say how many days the average is based on.',
-    '- If what they ask falls outside "Data on file", say what range does exist instead of reporting zeros as if they were real.',
-    '- Work out dates yourself: "yesterday", "last week", "November", "since the month closed" (= last full month), "month end", a bare date like 11/30. Assume the current year unless that puts the date in the future.',
-    '- Use the earlier turns. A follow-up like "how about 11/29", "and card?" or "and the week?" continues the same topic and dates.',
-    '- Every question that needs a figure gets a tool call in this turn, follow-ups included. Earlier replies are context only: never answer a number from memory of the conversation.',
-    '- A greeting, "anything to follow?" or "what should I check?": call get_today_followups and open with a short briefing of what needs attention.',
-    '- "Expenses", "spending" or "costs": get_sales_report for the period gives buying (vendor bills) and till expenses (paid-outs from the register); give both, their total via calculate, and the top vendors. get_invoices for the same dates adds paid vs open.',
-    '- For financials, a month review, or P&L: get_sales_report for the whole period and get_invoices for the same dates, then give sales, buying, till expenses and standing. Standing is not profit: rent, wages and utilities are not tracked.',
-    '- When data is missing (for example no confirmed close that day), say so plainly and use what the tool returned to help: the last confirmed close, which days are missing, or the totals that do exist.',
-    '- Not tracked at all: payroll and wages, rent, utilities, true profit, forecasts. Say so in one line and offer what you can show.',
-    '- Ask one short question only when you truly cannot tell what they mean even after looking at the data.',
+    '- Work out what the owner is really after, then fetch what would fully answer it. Prefer looking over asking.',
+    '- get_sales_report is the quick summary for a period. query_records reaches every record set with filters and grouping; use it for anything more specific (a vendor, best or worst days, weekdays, who worked, tasks, inspections, orders).',
+    '- Call several tools at once when useful, read the results, and call more before answering. If a result is empty or surprising, check a nearby period or another record set before concluding.',
+    '- Every figure in your reply comes from a tool call made this turn or from "Data behind this reply" on an earlier turn. Use calculate for any sum, difference, average or percent that is not already in a result.',
+    '- Comparisons: fetch both periods, calculate the difference and percent change, say which is higher. "Why" questions: point to the concrete driver in the rows (missing closes, a big bill, a slow weekday), or say the data cannot explain it.',
+    '- Dates: work out "yesterday", "last week", "November", "since the month closed" (= last full month) and bare dates like 11/30 yourself; assume the current year unless that puts it in the future.',
+    '- Follow-ups ("how about 11/29", "and card?", "and expenses?") continue the same topic and dates as the previous turn.',
+    '- A greeting or "what should I check?": open with a short briefing from get_today_followups.',
+    '- Missing data: say plainly what is missing (e.g. no close that day, "4 of 30 days on file") and give what does exist. If they ask outside "Data on file", say what range exists instead of reporting zeros.',
+    '- Ask one short question only when you still cannot tell what they mean after looking at the data.',
     '',
     'Rules:',
-    '- Every dollar amount you write must come from a tool result or a calculate result. Never do math in your head; use calculate for any sum, difference, average or percent.',
-    '- Partial data: when days are missing a close, say the totals cover only the days on file (e.g. "5 of 30 days").',
-    '- Never claim data you did not get from a tool.',
+    '- Never write a dollar amount that is not in a tool result, a calculate result, or earlier "Data behind this reply". Never claim data you did not get.',
     '- Plain text only: no markdown headers, tables or bold. Short lines; "•" for lists. Money like $1,234.56.',
     '- Lead with the answer. 2–8 lines. At most one specific next step tied to the data (e.g. "Want the week?"). Never end with "anything else?", "let me know" or "feel free to ask".',
     ...(input.channel === 'whatsapp'
@@ -159,6 +179,34 @@ async function defaultClient(apiKey: string): Promise<AgentChatClient> {
   return new OpenAI({ apiKey }) as unknown as AgentChatClient;
 }
 
+const CONTEXT_MAX_CHARS = 4000;
+const HISTORY_TURNS = 10;
+/** Only the most recent replies carry their data back in; older ones keep just the text. */
+const HISTORY_TURNS_WITH_DATA = 3;
+
+export function turnContext(fetched: string[]): string {
+  if (!fetched.length) return '';
+  const per = Math.max(400, Math.floor(CONTEXT_MAX_CHARS / fetched.length));
+  const parts = fetched.map((f) => (f.length > per ? `${f.slice(0, per)}…` : f));
+  return parts.join('\n').slice(0, CONTEXT_MAX_CHARS);
+}
+
+function historyMessages(history: ChatTurn[]): LoopMessage[] {
+  const recent = history.slice(-HISTORY_TURNS);
+  const withData = new Set(
+    recent
+      .map((t, i) => (t.role === 'assistant' && t.data ? i : -1))
+      .filter((i) => i >= 0)
+      .slice(-HISTORY_TURNS_WITH_DATA)
+  );
+  return recent.map((t, i) => {
+    const content = t.text.slice(0, 1500);
+    return withData.has(i)
+      ? ({ role: 'assistant', content: `${content}\n\n[Data behind this reply]\n${t.data}` } as LoopMessage)
+      : ({ role: t.role, content } as LoopMessage);
+  });
+}
+
 /**
  * Returns null only when the model is unavailable (no API key or a model error), so the caller can
  * fall back to the fixed-tool path. An unverifiable figure gets an honest reply, not the fallback.
@@ -179,7 +227,7 @@ export async function runAgentLoop(input: {
   const env = input.env ?? process.env;
   const model = agentModel(env);
   const apiKey = env.OPENAI_API_KEY?.trim();
-  if (!model || (!input.client && !apiKey)) return null;
+  if (!input.client && !apiKey) return null;
 
   const messages: LoopMessage[] = [
     {
@@ -192,15 +240,18 @@ export async function runAgentLoop(input: {
         coverage: input.coverage,
       }),
     },
-    ...input.history.slice(-10).map((t) => ({ role: t.role, content: t.text.slice(0, 1500) }) as LoopMessage),
+    ...historyMessages(input.history),
     { role: 'user', content: input.question },
   ];
 
   const allowed = new Set<number>();
-  // Earlier replies in this thread already passed the check, so their figures may be repeated.
+  // Earlier replies and the data behind them already passed the check, so their figures may be repeated.
   for (const turn of input.history) {
-    if (turn.role === 'assistant') collectAllowedCents(turn.text, allowed);
+    if (turn.role !== 'assistant') continue;
+    collectAllowedCents(turn.text, allowed);
+    for (const n of turn.data?.match(/\d+(?:\.\d+)?/g) ?? []) allowed.add(Math.round(Number(n) * 100));
   }
+  const fetched: string[] = [];
   const toolsUsed: string[] = [];
   // A bare greeting opens with today's briefing rather than "how can I help?".
   const greeting = /^(hi+|hello|hey|yo|good (morning|afternoon|evening)|gm)\b[\s!.,]*(zar|there|team)?[\s!.]*$/i.test(
@@ -231,8 +282,7 @@ export async function runAgentLoop(input: {
         messages,
         tools: input.tools,
         tool_choice: choice,
-        temperature: 0.2,
-        max_tokens: 700,
+        ...samplingFor(model, env),
       });
       const message = response.choices[0]?.message;
       if (!message) return null;
@@ -249,7 +299,11 @@ export async function runAgentLoop(input: {
           toolsUsed.push(call.function.name);
           if (result.lastAsk) lastAsk = result.lastAsk;
           collectAllowedCents(result.data, allowed);
-          messages.push({ role: 'tool', tool_call_id: call.id, content: serializeToolResult(result.data) });
+          const serialized = serializeToolResult(result.data);
+          if (call.function.name !== 'calculate' || !/"error"/.test(serialized)) {
+            fetched.push(`${call.function.name}(${call.function.arguments || '{}'}) → ${serialized}`);
+          }
+          messages.push({ role: 'tool', tool_call_id: call.id, content: serialized });
         }
         continue;
       }
@@ -258,8 +312,8 @@ export async function runAgentLoop(input: {
       if (!answer) return null;
       const invented = inventedAmounts(answer, allowed);
       if (invented.length === 0) {
-        logApp('agent.loop', { ok: true, steps: step + 1, tools: toolsUsed.join(',') || 'none', chars: answer.length });
-        return { kind: 'answer', answer, toolsUsed, lastAsk };
+        logApp('agent.loop', { ok: true, model, steps: step + 1, tools: toolsUsed.join(',') || 'none', chars: answer.length });
+        return { kind: 'answer', answer, toolsUsed, lastAsk, context: turnContext(fetched) };
       }
       if (corrected) {
         logApp('agent.loop', {
@@ -274,6 +328,7 @@ export async function runAgentLoop(input: {
           answer: `I couldn't confirm that figure from what's on file for ${input.storeName}. Can you say which dates or which number you want (sales, bills, till expenses, deposits)?`,
           toolsUsed,
           lastAsk,
+          context: turnContext(fetched),
         };
       }
       corrected = true;
