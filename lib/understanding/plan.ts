@@ -1157,6 +1157,8 @@ export function applyFixToPayload(
       const amount = parseMoney(value);
       if (amount == null) return { ok: false, message: `"${value}" is not a number. Example: FIX paid 500` };
       invoice.payments = [{ amount, method: 'cash' }];
+      // An old "still owed" would be read as on top of this payment and inflate the total.
+      invoice.remainingDue = null;
     } else if (key === 'method' || key === 'how') {
       const how = value.trim().toLowerCase();
       if (how === 'cash' || how === 'check' || how === 'other') invoice.remainingMethod = how;

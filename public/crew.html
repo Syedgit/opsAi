@@ -594,10 +594,7 @@
         try {
             const data = await askCrew(q);
             thread.pop();
-            const chip = (data.agent && data.agent !== who.name)
-                ? (data.agent + (data.toolId ? ' · ' + data.toolId : ''))
-                : (data.toolId ? String(data.toolId).replace(/_/g, ' ') : '');
-            thread.push({ role: 'agent', text: data.answer || 'No answer.', chip: chip || null, data: data.context || null });
+            thread.push({ role: 'agent', text: data.answer || 'No answer.', data: data.context || null });
         } catch (err) {
             thread.pop();
             thread.push({ role: 'agent', text: err.message || 'Could not ask.' });

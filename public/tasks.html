@@ -46,6 +46,8 @@
         }
         main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 72px; }
         .tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+        .shift-grid th, .shift-grid td { padding: 4px; font-size: 13px; text-align: center; white-space: nowrap; }
+        .shift-grid input { padding: 6px 8px; font-size: 13px; margin: 0; }
         .tab {
             padding: 10px 18px; border-radius: var(--radius-pill); border: 1px solid var(--border);
             background: var(--card); cursor: pointer; font-size: 14px; font-weight: 550;
@@ -299,6 +301,7 @@
                 }
             }
             render();
+            if (adminPanel === 'admin-shifts' || shifts.storeId !== storeId) loadShifts();
         } catch (e) {
             document.getElementById('content').innerHTML = '';
             note('err', 'Could not load tasks. ' + e.message + ' If this is new, the task tables may not be created yet (run scripts/add-tasks.sql).');
@@ -1338,6 +1341,127 @@
         });
     }
 
+    // Shift schedule: one week at a time, hours only. Saved through the same endpoint as the dashboard.
+    const shifts = { storeId: '', weekStart: '', loaded: null, rows: [], post: false, busy: false, error: '' };
+    const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    function isoPlus(iso, days) {
+        const d = new Date(iso + 'T12:00:00Z');
+        d.setUTCDate(d.getUTCDate() + days);
+        return d.toISOString().slice(0, 10);
+    }
+    function shortDate(iso) {
+        const d = new Date(iso + 'T12:00:00Z');
+        return WEEKDAY_SHORT[d.getUTCDay()] + ' ' + (d.getUTCMonth() + 1) + '/' + d.getUTCDate();
+    }
+    function shiftRowsForWeek() {
+        const sheet = (shifts.loaded && shifts.loaded.schedules || []).find(function (s) { return s.data && s.data.week_start === shifts.weekStart; });
+        const rows = ((sheet && sheet.data.employees) || []).map(function (e) {
+            const days = ['', '', '', '', '', '', ''];
+            (e.shifts || []).forEach(function (s) {
+                for (let i = 0; i < 7; i++) {
+                    if (s.date === isoPlus(shifts.weekStart, i)) days[i] = (s.start || '') + '-' + (s.end || '');
+                }
+            });
+            return { name: e.name, days: days };
+        });
+        return rows.length ? rows : [{ name: '', days: ['', '', '', '', '', '', ''] }];
+    }
+    async function loadShifts() {
+        if (!storeId || !board || !board.canEdit) return;
+        if (shifts.storeId !== storeId) {
+            shifts.storeId = storeId; shifts.weekStart = ''; shifts.loaded = null;
+        }
+        try {
+            const res = await fetch('/api/stores/data?storeId=' + encodeURIComponent(storeId) + '&type=schedules', { headers: authHeaders() });
+            const data = await res.json().catch(function () { return {}; });
+            if (!res.ok) throw new Error(data.error || 'Could not load the schedule');
+            shifts.loaded = data;
+            if (!shifts.weekStart) shifts.weekStart = data.weekStart;
+            shifts.rows = shiftRowsForWeek();
+            shifts.error = '';
+        } catch (err) {
+            shifts.error = err.message || 'Could not load the schedule';
+        }
+        paintShiftCard();
+    }
+    function paintShiftCard() {
+        const el = document.getElementById('shiftCard');
+        if (el) el.innerHTML = shiftCardInner();
+    }
+    function shiftHours(cell) {
+        const m = String(cell || '').toLowerCase().match(/^\s*(\d{1,2})(?::(\d{2}))?\s*(a|am|p|pm)?\s*(?:-|–|to)\s*(\d{1,2})(?::(\d{2}))?\s*(a|am|p|pm)?\s*$/);
+        if (!m) return 0;
+        const toMin = function (h, mi, ap) { h = Number(h); if (ap) h = h % 12 + (ap[0] === 'p' ? 12 : 0); return h * 60 + Number(mi || 0); };
+        const a = toMin(m[1], m[2], m[3]);
+        let b = toMin(m[4], m[5], m[6]);
+        // "9-5" or "8a-2" means the afternoon; "22:00-06:00" runs overnight.
+        if (b <= a) b += (!m[6] && Number(m[4]) <= 12 && b + 720 > a) ? 720 : 1440;
+        return Math.round((b - a) / 6) / 10;
+    }
+    function shiftCardInner() {
+        if (shifts.error) return '<h2>Shift schedule</h2><div class="notice err">' + esc(shifts.error) + '</div>';
+        if (!shifts.loaded) return '<h2>Shift schedule</h2><div class="empty">Loading…</div>';
+        const ws = shifts.weekStart;
+        const head = '<tr><th style="text-align:left;">Person</th>' + [0, 1, 2, 3, 4, 5, 6].map(function (i) { return '<th>' + esc(shortDate(isoPlus(ws, i))) + '</th>'; }).join('') + '<th>Hours</th><th></th></tr>';
+        const body = shifts.rows.map(function (r, ri) {
+            const hours = r.days.reduce(function (sum, c) { return sum + shiftHours(c); }, 0);
+            return '<tr><td><input type="text" data-shift-name="' + ri + '" value="' + esc(r.name) + '" placeholder="Name" style="min-width:90px;"></td>' +
+                r.days.map(function (c, di) {
+                    return '<td><input type="text" data-shift-cell="' + ri + ':' + di + '" value="' + esc(c) + '" placeholder="off" style="width:84px;"></td>';
+                }).join('') +
+                '<td class="muted" data-shift-hours="' + ri + '">' + (Math.round(hours * 10) / 10) + '</td>' +
+                '<td><button type="button" class="small" data-shift-remove="' + ri + '" aria-label="Remove row">✕</button></td></tr>';
+        }).join('');
+        const posted = (shifts.loaded.schedules || []).some(function (s) { return s.data && s.data.week_start === ws; });
+        return '<div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+            '<h2 style="margin:0;">Shift schedule</h2>' +
+            '<div class="row" style="gap:6px;align-items:center;"><button type="button" class="small" data-shift-week="-7" aria-label="Previous week">‹</button>' +
+            '<strong style="font-size:14px;">Week of ' + esc(shortDate(ws)) + '</strong>' +
+            '<button type="button" class="small" data-shift-week="7" aria-label="Next week">›</button></div></div>' +
+            '<p class="muted card-help">Type times like <strong>8a-2p</strong> or <strong>22:00-06:00</strong>; leave blank for a day off. Hours only, never pay. ' +
+            (posted ? 'This week is saved.' : 'Nothing saved for this week yet.') +
+            ' You can also tell Zar in <a href="/crew?storeId=' + encodeURIComponent(storeId) + '">Chat</a>: “abc works tomorrow 8am to 2pm”.</p>' +
+            '<div style="overflow-x:auto;"><table class="shift-grid"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+            '<div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">' +
+            '<button type="button" class="small" data-shift-add>+ Person</button>' +
+            '<label style="font-size:13px;color:var(--text);display:inline-flex;gap:6px;align-items:center;margin:0;"><input type="checkbox" data-shift-post' + (shifts.post ? ' checked' : '') + '> Also send to the store WhatsApp</label>' +
+            '<button type="button" class="primary" data-shift-save' + (shifts.busy ? ' disabled' : '') + '>' + (shifts.busy ? 'Saving…' : 'Save week') + '</button></div>';
+    }
+    function shiftPayload() {
+        return shifts.rows.map(function (r) {
+            const list = [];
+            r.days.forEach(function (c, i) {
+                const parts = String(c || '').split(/\s*(?:-|–|to)\s*/i);
+                if (parts.length === 2 && parts[0] && parts[1]) {
+                    list.push({ day: WEEKDAY_SHORT[new Date(isoPlus(shifts.weekStart, i) + 'T12:00:00Z').getUTCDay()], date: isoPlus(shifts.weekStart, i), start: parts[0].trim(), end: parts[1].trim() });
+                }
+            });
+            return { name: String(r.name || '').trim(), shifts: list };
+        }).filter(function (e) { return e.name && e.shifts.length; });
+    }
+    async function saveShifts() {
+        const employees = shiftPayload();
+        if (!employees.length) { note('err', 'Add at least one person with a time like 8a-2p.'); return; }
+        shifts.busy = true; paintShiftCard();
+        try {
+            const res = await fetch('/api/stores/data?storeId=' + encodeURIComponent(storeId) + '&type=schedules', {
+                method: 'POST', headers: authHeaders(),
+                body: JSON.stringify({ weekStart: shifts.weekStart, employees: employees, postToGroup: shifts.post }),
+            });
+            const data = await res.json().catch(function () { return {}; });
+            if (!res.ok) throw new Error(data.error || 'Could not save the schedule');
+            note('ok', 'Schedule saved for the week of ' + shortDate(shifts.weekStart) + (data.posted ? ' and sent to WhatsApp.' : '.'));
+        } catch (err) {
+            note('err', err.message || 'Could not save the schedule');
+        }
+        shifts.busy = false;
+        await loadShifts();
+    }
+    function shiftCard() {
+        return '<div class="card" id="shiftCard">' + shiftCardInner() + '</div>';
+    }
+
     function renderSetup() {
         const team = peopleTeam();
         const vendorCount = ((board.vendors && board.vendors.length) ? board.vendors : (board.canEdit ? SUGGESTED_VENDORS : [])).filter(function (v) { return v.name; }).length;
@@ -1374,6 +1498,7 @@
             { id: 'admin-store', label: 'Business' },
             (vendorCard || sampleCard) ? { id: 'admin-vendors', label: 'Vendors', count: vendorCount || null } : null,
             { id: 'admin-tasks', label: 'Tasks', count: board.templates.length },
+            board.canEdit ? { id: 'admin-shifts', label: 'Shift schedule' } : null,
         ].filter(Boolean);
 
         const allowed = {};
@@ -1472,6 +1597,10 @@
             tasksBody,
             adminPanel
         );
+
+        if (board.canEdit) {
+            html += adminSection('admin-shifts', 'Shift schedule', 'Who works when, one week at a time.', shiftCard(), adminPanel);
+        }
 
         return html;
     }
@@ -1735,6 +1864,28 @@
         if (el.getAttribute('data-admin-panel')) {
             adminPanel = el.getAttribute('data-admin-panel');
             render();
+            if (adminPanel === 'admin-shifts') loadShifts();
+            return;
+        }
+        if (el.hasAttribute('data-shift-week')) {
+            shifts.weekStart = isoPlus(shifts.weekStart, Number(el.getAttribute('data-shift-week')));
+            shifts.rows = shiftRowsForWeek();
+            paintShiftCard();
+            return;
+        }
+        if (el.hasAttribute('data-shift-add')) {
+            shifts.rows.push({ name: '', days: ['', '', '', '', '', '', ''] });
+            paintShiftCard();
+            return;
+        }
+        if (el.hasAttribute('data-shift-remove')) {
+            shifts.rows.splice(Number(el.getAttribute('data-shift-remove')), 1);
+            if (!shifts.rows.length) shifts.rows.push({ name: '', days: ['', '', '', '', '', '', ''] });
+            paintShiftCard();
+            return;
+        }
+        if (el.hasAttribute('data-shift-save')) {
+            await saveShifts();
             return;
         }
         if (el.id === 'enrollAiChat') {
@@ -2108,6 +2259,22 @@
             editing = null;
             if (view === 'inspection') loadInspection();
             else load();
+        }
+    });
+
+    // Typing in the shift grid updates the draft without redrawing (keeps focus); only the hours cell changes.
+    document.addEventListener('input', function (e) {
+        const t = e.target;
+        if (t.hasAttribute('data-shift-name')) {
+            shifts.rows[Number(t.getAttribute('data-shift-name'))].name = t.value;
+        } else if (t.hasAttribute('data-shift-cell')) {
+            const parts = t.getAttribute('data-shift-cell').split(':');
+            const row = shifts.rows[Number(parts[0])];
+            row.days[Number(parts[1])] = t.value;
+            const cell = document.querySelector('[data-shift-hours="' + parts[0] + '"]');
+            if (cell) cell.textContent = Math.round(row.days.reduce(function (s, c) { return s + shiftHours(c); }, 0) * 10) / 10;
+        } else if (t.hasAttribute('data-shift-post')) {
+            shifts.post = t.checked;
         }
     });
 

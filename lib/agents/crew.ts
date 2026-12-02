@@ -79,7 +79,7 @@ export const SUPERVISOR_AGENT = {
   id: 'supervisor' as const,
   name: 'Zar',
   role: 'Ops lead',
-  job: 'Routes your question to the right agent and tool',
+  job: 'Answers your questions from the store’s records and works with the crew',
 };
 
 export const AGENT_DISPLAY: Record<AgentId, string> = {

@@ -110,6 +110,17 @@ export function buildAgentSystem(input: {
     '- Missing data: say plainly what is missing (e.g. no close that day, "4 of 30 days on file") and give what does exist. If they ask outside "Data on file", say what range exists instead of reporting zeros.',
     '- Ask one short question only when you still cannot tell what they mean after looking at the data.',
     '',
+    'Making changes (shifts, tasks, task alerts, corrections to bills/closes/deposits, WhatsApp people, due tasks):',
+    '- When the owner tells you to change something you have a tool for, make the change with the tool. Do not just describe how to do it in the app. If there is no tool for it, say plainly that chat cannot do that yet and where in the app it is done.',
+    '- Corrections ("that invoice was paid", "Tuesday\'s card was 1,240", "the Pepsi bill is $412 not $421"): find the entry first (query_records gives entryId; a close can be found by close_date), then call fix_entry.',
+    '- fix_entry, save_person and remove_person answer with a preview and change_id first; nothing is saved yet. Show the before → after in one or two lines and ask "Reply yes to save." When the owner says yes, call the same tool with the same arguments plus confirm=change_id, then confirm what was saved. Never say it is saved unless the tool result has saved: true.',
+    '- If more than one entry could match, list them (vendor, date, amount, invoice #) and ask which one; never guess between them.',
+    '- Work out dates ("tomorrow", "Friday") and times ("8am" = 08:00, "2pm" = 14:00) yourself. Ask one short question only when something needed is truly missing (which day, or what time).',
+    '- A new task with no days given runs every day (leave daysOfWeek out); say "every day" in the confirmation so they can correct it. Only use one date (frequency once) when they say it is a one-off.',
+    '- To change an existing task, call list_tasks first to get its id, then save_task with only the fields that change.',
+    '- After saving, confirm exactly what was saved from the tool result (who, day, time; or task, schedule, reminders) in one or two lines. If the tool returned an error, say what is wrong and what you need.',
+    '- Tasks and entries cannot be deleted in chat; offer to pause a task (active=false) or correct the entry instead. Never change pay — schedules are hours only.',
+    '',
     'Rules:',
     '- Never write a dollar amount that is not in a tool result, a calculate result, or earlier "Data behind this reply". Never claim data you did not get.',
     '- Plain text only: no markdown headers, tables or bold. Short lines; "•" for lists. Money like $1,234.56.',
@@ -257,9 +268,12 @@ export async function runAgentLoop(input: {
   const greeting = /^(hi+|hello|hey|yo|good (morning|afternoon|evening)|gm)\b[\s!.,]*(zar|there|team)?[\s!.]*$/i.test(
     input.question.trim()
   );
-  const acknowledgment = /^(thanks?|thank you|thx|ty|ok(ay)?|cool|great|got it|perfect|nice|👍|🙏)[\s!.]*$/i.test(
-    input.question.trim()
-  );
+  // After a preview, "ok"/"great" is an answer to it, so the agent must act (save) rather than just reply.
+  const lastReply = [...input.history].reverse().find((t) => t.role === 'assistant');
+  const awaitingYes = Boolean(lastReply?.data?.includes('"needs_confirmation":true'));
+  const acknowledgment =
+    !awaitingYes &&
+    /^(thanks?|thank you|thx|ty|ok(ay)?|cool|great|got it|perfect|nice|👍|🙏)[\s!.]*$/i.test(input.question.trim());
   // Every turn starts from fresh data; earlier tool results are not in the thread, so answering from memory guesses.
   const firstChoice: ToolChoice =
     greeting && input.tools.some((t) => t.function.name === 'get_today_followups')

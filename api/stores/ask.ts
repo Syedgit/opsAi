@@ -116,6 +116,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       pack,
       channel: 'web',
       lastAsk: parseLastAsk(parsed.data.lastAsk),
+      actor: { userId: access.user.userId, role: access.role, via: 'web' },
     });
     // Soft-fail: always return a usable reply on web — never a dead-end 400 for routing.
     const answer =

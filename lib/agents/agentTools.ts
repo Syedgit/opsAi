@@ -8,6 +8,18 @@ import { loadStoreReport, type StoreReport } from '../storeReport';
 import { addDaysLocal, localDateString } from '../tasks/time';
 import { evaluateArithmetic } from './calc';
 import { GROUP_KEYS, RECORD_SETS, queryRecords } from './records';
+import { TASK_CATEGORY_IDS, listTasks, saveTask, setShift, setTaskAlerts } from './setupTools';
+import {
+  changeIdOf,
+  listPeople,
+  planFixEntry,
+  planRemovePerson,
+  planSavePerson,
+  settleTaskRun,
+  type ChatActor,
+  type PlannedChange,
+} from './changeTools';
+import { logApp } from '../requestLog';
 import { loadToolFacts } from './tools/loaders';
 import { toolsForSupervisor, type CrewToolId, type ToolSlots } from './tools/catalog';
 import type { VerticalPack } from './packs';
@@ -23,6 +35,15 @@ export type AgentToolName =
   | 'list_connectors'
   | 'list_gmail_rules'
   | 'create_gmail_rule'
+  | 'set_shift'
+  | 'list_tasks'
+  | 'save_task'
+  | 'set_task_alerts'
+  | 'fix_entry'
+  | 'list_people'
+  | 'save_person'
+  | 'remove_person'
+  | 'settle_task'
   | 'calculate'
   | 'not_a_question';
 
@@ -40,6 +61,15 @@ const GATE: Record<AgentToolName, CrewToolId | null> = {
   list_connectors: 'list_connectors',
   list_gmail_rules: 'list_gmail_rules',
   create_gmail_rule: 'create_gmail_rule',
+  set_shift: null,
+  list_tasks: null,
+  save_task: null,
+  set_task_alerts: null,
+  fix_entry: 'standing_report',
+  list_people: null,
+  save_person: null,
+  remove_person: null,
+  settle_task: null,
   calculate: null,
   not_a_question: null,
 };
@@ -143,6 +173,173 @@ const DEFS: AgentToolDef[] = [
           label: { type: 'string', description: 'Short name for the rule.' },
           route: { type: 'string', enum: ['dm', 'group', 'both'], description: 'Where alerts go. Default dm.' },
         },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'set_shift',
+      description:
+        'Add, change or remove one person\'s shift on one day in the staff schedule (hours only). Other shifts that week are kept. Use the name as the owner wrote it; check query_records shifts first if the name may already exist with a different spelling. Saves immediately; only posts the updated week to the store WhatsApp when the owner asked for that.',
+      parameters: {
+        type: 'object',
+        properties: {
+          employee: { type: 'string' },
+          date: { type: 'string', description: 'YYYY-MM-DD (store local date).' },
+          start: { type: 'string', description: '24h HH:MM, e.g. 08:00.' },
+          end: { type: 'string', description: '24h HH:MM, e.g. 14:00. Past midnight is fine (e.g. 22:00 to 06:00).' },
+          remove: { type: 'boolean', description: 'true to delete that day\'s shift.' },
+          post_to_whatsapp: { type: 'boolean', description: 'Send the updated week to the store WhatsApp. Default false.' },
+        },
+        required: ['employee', 'date'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_tasks',
+      description:
+        'The store\'s checklist tasks with their id, schedule, proof type, reminder and escalation settings, whether each is active, and whether WhatsApp task alerts are on. Call before changing a task so you have its id.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'save_task',
+      description: [
+        'Create a checklist task, or change an existing one (pass its id from list_tasks and only the fields to change). Pause or resume a task with active=false/true. Saves immediately.',
+        'Times are 24h HH:MM in store time. Days of week: 0=Sunday … 6=Saturday.',
+        'frequency: weekly (daysOfWeek, default every day) | interval (every intervalDays days) | monthly (monthDays) | once (anchorDate).',
+        'A repeating task (e.g. every 60 min) needs startTime, endTime and repeatEveryMinutes.',
+        'evidence = proof staff send: photo | text | either | none. remindEveryMinutes = WhatsApp reminder gap (5–240). escalateAfterMinutes = tell the owner/managers when still open this long (10–1440).',
+      ].join('\n'),
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Existing task id to change. Leave out to create a new task.' },
+          title: { type: 'string' },
+          instructions: { type: 'string' },
+          category: { type: 'string', enum: [...TASK_CATEGORY_IDS] },
+          startTime: { type: 'string' },
+          endTime: { type: 'string' },
+          repeatEveryMinutes: { type: 'number' },
+          frequency: { type: 'string', enum: ['weekly', 'interval', 'monthly', 'once'] },
+          daysOfWeek: { type: 'array', items: { type: 'number' } },
+          intervalDays: { type: 'number' },
+          monthDays: { type: 'array', items: { type: 'number' } },
+          anchorDate: { type: 'string', description: 'YYYY-MM-DD' },
+          evidence: { type: 'string', enum: ['photo', 'text', 'either', 'none'] },
+          photoCheck: { type: 'string', description: 'What a proof photo must show; AI checks it.' },
+          remindEveryMinutes: { type: 'number' },
+          escalateAfterMinutes: { type: 'number' },
+          lateAfterMinutes: { type: 'number' },
+          active: { type: 'boolean' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'set_task_alerts',
+      description: 'Turn WhatsApp task alerts (due tasks and reminders sent to staff) on or off for the whole business.',
+      parameters: {
+        type: 'object',
+        properties: { enabled: { type: 'boolean' } },
+        required: ['enabled'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'fix_entry',
+      description: [
+        'Correct a confirmed entry — a vendor bill/invoice, a day\'s close, or a deposit slip — with the same fields as WhatsApp FIX. Find the entry first: query_records rows carry entryId; for a close you can pass close_date instead.',
+        'Bill fields: paid (amount paid so far; the full total marks it paid), remaining (still owed), total, vendor, date (the date printed on the invoice, MM/DD), due (MM/DD), method (how the remaining will be paid). Pass paid_by with paid: cash (from the till), check or other — ask if they did not say.',
+        'When a payment was made is not stored: never change date or due because of a payment date; change only what the owner says is wrong.',
+        'Close fields: cash, card, total (day total), total_inside, gas, gallons, deposit, date. Deposit slip fields: total, date.',
+        'The first call returns a preview and change_id and saves nothing. Show the owner the before → after and ask them to reply yes. Only after they say yes, call again with the same arguments plus confirm=<change_id>.',
+      ].join('\n'),
+      parameters: {
+        type: 'object',
+        properties: {
+          entry_id: { type: 'string', description: 'entryId from query_records.' },
+          close_date: { type: 'string', description: 'YYYY-MM-DD, to correct that day\'s close without an entryId.' },
+          changes: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { field: { type: 'string' }, value: { type: 'string' } },
+              required: ['field', 'value'],
+              additionalProperties: false,
+            },
+          },
+          paid_by: { type: 'string', enum: ['cash', 'check', 'other'] },
+          confirm: { type: 'string', description: 'change_id from the preview, only after the owner said yes.' },
+        },
+        required: ['changes'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_people',
+      description: 'People on the store\'s WhatsApp (id, name, role OWNER/MANAGER/STAFF, last four digits of the phone). Call before changing or removing someone.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'save_person',
+      description:
+        'Add a person to the store\'s WhatsApp (phone required, role defaults to STAFF; they get a welcome message), or change an existing person\'s name, phone or role (pass id from list_people). Returns a preview and change_id first; call again with confirm=<change_id> only after the owner says yes.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          phone: { type: 'string', description: 'With area code, e.g. 732-555-0100 or +17325550100.' },
+          role: { type: 'string', enum: ['OWNER', 'MANAGER', 'STAFF'] },
+          confirm: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'remove_person',
+      description: 'Remove a person from the store\'s WhatsApp (id from list_people). Preview first; confirm=<change_id> only after the owner says yes.',
+      parameters: {
+        type: 'object',
+        properties: { id: { type: 'string' }, confirm: { type: 'string' } },
+        required: ['id'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'settle_task',
+      description:
+        'For one task on the Due list (runId from query_records record=tasks): dismiss = clear it without counting it as missed; accept_photo = mark it done with the photo staff sent. Saves immediately.',
+      parameters: {
+        type: 'object',
+        properties: { run_id: { type: 'string' }, action: { type: 'string', enum: ['dismiss', 'accept_photo'] } },
+        required: ['run_id', 'action'],
         additionalProperties: false,
       },
     },
@@ -279,14 +476,67 @@ export function untrustedOperands(expression: string, allowedCents: Set<number>)
   return bad;
 }
 
+/** change_ids the owner was shown in the previous reply; their "yes" can only approve one of these. */
+export function previewedChangeIds(history: Array<{ role: string; data?: string }>): Set<string> {
+  const last = [...history].reverse().find((t) => t.role === 'assistant');
+  return new Set([...(last?.data ?? '').matchAll(/"change_id":"([0-9a-f]{10})"/g)].map((m) => m[1]));
+}
+
+const YES = /^(y|yes|yeah|yep|yup|ya|ok|okay|sure|confirm(ed)?|do it|go ahead|correct|right|save( it)?|please do|approved?|that'?s right)\b/i;
+
+export function saysYes(question: string): boolean {
+  return YES.test(question.trim());
+}
+
+/**
+ * Money and access changes are previewed first. Saving needs the change_id from that preview, shown
+ * in the previous reply, and a "yes" from the owner in this message — the model cannot approve itself.
+ */
+async function confirmGate(
+  tool: string,
+  plan: PlannedChange,
+  args: Record<string, unknown>,
+  approval: { previewed: Set<string>; userSaidYes: boolean },
+  audit: Record<string, unknown>
+): Promise<unknown> {
+  if ('error' in plan) return plan;
+  const changeId = changeIdOf(tool, plan.key);
+  const confirm = str(args.confirm);
+  if (confirm === changeId && approval.previewed.has(changeId) && approval.userSaidYes) {
+    const result = await plan.apply();
+    logApp('chat.change', { tool, changeId, ok: !('error' in result), ...audit });
+    return result;
+  }
+  return {
+    change_id: changeId,
+    needs_confirmation: true,
+    preview: plan.preview,
+    ...(confirm
+      ? { note: 'Not saved: the owner has not said yes to this exact change yet. Show this preview and ask again.' }
+      : {}),
+  };
+}
+
 export function createToolExecutor(
   prisma: PrismaClient,
-  store: { storeId: string; storeName: string; timeZone?: string; booksEnrolled?: boolean },
+  store: {
+    storeId: string;
+    storeName: string;
+    timeZone?: string;
+    booksEnrolled?: boolean;
+    /** Who is chatting; team changes are refused without one. */
+    actor?: ChatActor | null;
+    /** The previous reply's data, to check a "yes" against what was previewed. */
+    history?: Array<{ role: string; data?: string }>;
+  },
   question: string
 ): AgentToolExecutor {
   const { storeId, storeName } = store;
   const timeZone = store.timeZone || 'America/New_York';
   const booksEnrolled = store.booksEnrolled !== false;
+  const actor = store.actor ?? null;
+  const approval = { previewed: previewedChangeIds(store.history ?? []), userSaidYes: saysYes(question) };
+  const audit = { storeId, by: actor?.userId ?? null, role: actor?.role ?? null, via: actor?.via ?? null };
   const facts = async (toolId: CrewToolId, slots: ToolSlots = {}) => {
     const loaded = await loadToolFacts(prisma, storeId, storeName, question, toolId, slots);
     if ('kind' in loaded) return loaded.kind === 'clarify' ? { note: loaded.message } : {};
@@ -308,6 +558,48 @@ export function createToolExecutor(
           return { data: await queryRecords(prisma, { storeId, timeZone, booksEnrolled }, args) };
         } catch (error) {
           return { data: { error: error instanceof Error ? error.message : 'Could not read records' } };
+        }
+      case 'set_shift':
+      case 'list_tasks':
+      case 'save_task':
+      case 'set_task_alerts': {
+        const target = { storeId, storeName, timeZone };
+        const run = { set_shift: setShift, list_tasks: listTasks, save_task: saveTask, set_task_alerts: setTaskAlerts }[
+          name as 'set_shift' | 'list_tasks' | 'save_task' | 'set_task_alerts'
+        ];
+        try {
+          const result = await run(prisma, target, args);
+          if (result && typeof result === 'object' && 'saved' in result) logApp('chat.change', { tool: name, ok: true, ...audit });
+          return { data: result };
+        } catch (error) {
+          return { data: { error: error instanceof Error ? error.message : 'Could not save that' } };
+        }
+      }
+      case 'fix_entry':
+      case 'save_person':
+      case 'remove_person': {
+        const target = { storeId, storeName, timeZone };
+        try {
+          const plan =
+            name === 'fix_entry'
+              ? await planFixEntry(prisma, target, args)
+              : name === 'save_person'
+                ? await planSavePerson(prisma, target, actor, args)
+                : await planRemovePerson(prisma, target, actor, args);
+          return { data: await confirmGate(name, plan, args, approval, audit) };
+        } catch (error) {
+          return { data: { error: error instanceof Error ? error.message : 'Could not save that' } };
+        }
+      }
+      case 'list_people':
+        return { data: await listPeople(prisma, { storeId, storeName, timeZone }) };
+      case 'settle_task':
+        try {
+          const result = await settleTaskRun(prisma, { storeId, storeName, timeZone }, args);
+          if ('saved' in result) logApp('chat.change', { tool: name, ok: true, ...audit });
+          return { data: result };
+        } catch (error) {
+          return { data: { error: error instanceof Error ? error.message : 'Could not save that' } };
         }
       case 'get_open_invoices': {
         const slots: ToolSlots = { vendor: str(args.vendor) };

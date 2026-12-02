@@ -19,6 +19,7 @@ import {
 import { loadToolFacts, type ToolFactsResult } from './agents/tools/loaders';
 import { runAgentLoop, type AgentChatClient } from './agents/agentLoop';
 import { agentToolDefs, createToolExecutor, loadDataCoverage } from './agents/agentTools';
+import type { ChatActor } from './agents/changeTools';
 import { matchStoreFromText } from './understanding/checks';
 import { loadStoreProfiles } from './understanding/storeProfiles';
 import { readStoredSetup } from './tasks/storeSetup';
@@ -162,11 +163,26 @@ const ASK_START =
 
 const REPORT_HINT = /\b(financials?|p\s*&\s*l|pnl|report|numbers|summary|breakdown|recap|month[-\s]?end|missing closes?)\b/i;
 
+/** Owner changing the staff schedule: "abc will work tomorrow 8am to 2pm", "move sam's shift to 3pm". */
+const SHIFT_SETUP_HINT =
+  /\b(will work|works|working|work on|shifts?|schedule|day off|off (today|tomorrow|tonight|on))\b[\s\S]*\b(today|tomorrow|tonight|mon|tue|wed|thu|fri|sat|sun|\d{1,2}(:\d{2})?\s*(am|pm|a|p)\b|\d{1,2}\/\d{1,2})/i;
+/** Owner changing task or alert setup: "add a task to clean the pumps at 7am", "pause the bank deposit reminder". */
+const TASK_SETUP_HINT =
+  /\b(add|create|set\s*up|setup|change|move|update|pause|resume|stop|start|turn (on|off)|remind|clear|dismiss|accept|approve)\b[\s\S]*\b(tasks?|checklist|reminders?|alerts?)\b/i;
+/** Owner correcting a confirmed entry: "the pepsi invoice was paid", "tuesday's card should be 1240". Not WhatsApp FIX. */
+const CORRECTION_HINT =
+  /\b(mark(ed)?\b[\s\S]*\b(paid|unpaid)|(was|is|were|got|been|already) (fully |all )?paid|should (be|have been)|(was|is) wrong|not \$?\d[\d,.]*\b|correct (the|that|it)|change (the|that)\b[\s\S]*\b(invoice|bill|close|deposit|card|cash))/i;
+/** Owner changing who is on WhatsApp: "make sam a manager", "remove maria from whatsapp". */
+const PEOPLE_HINT =
+  /\b(add|remove|delete|make|promote|demote|change)\b[\s\S]*\b(whatsapp|team|staff|manager|owner)\b/i;
+
 export function looksLikeAiChatQuestion(text: string): boolean {
   const t = text.trim();
   if (t.length < 3 || t.length > 500) return false;
   // Connector setup before the digit gate — From addresses / rule text often include numbers.
   if (CONNECTOR_HINT.test(t)) return true;
+  if (SHIFT_SETUP_HINT.test(t) || TASK_SETUP_HINT.test(t)) return true;
+  if (!/^fix\b/i.test(t) && (CORRECTION_HINT.test(t) || PEOPLE_HINT.test(t))) return true;
   // Clearly asking ("how much cash on 11/30?", "can we look at financials") even with numbers or till words.
   if (t.endsWith('?') || ASK_START.test(t)) return true;
   if (ENTRY_HINT.test(t)) return false;
@@ -572,6 +588,8 @@ export async function answerAiChatQuestion(
     lastAsk?: LastAskState | null;
     /** Test hook for the reasoning loop's model client. */
     agentClient?: AgentChatClient;
+    /** Who is asking; changes are logged against them and team changes need one. */
+    actor?: ChatActor | null;
   } = {}
 ): Promise<CrewAnswer> {
   // Legacy test hook: topic classifier → same loaders via tool id mapping.
@@ -637,7 +655,11 @@ export async function answerAiChatQuestion(
       coverage: booksEnrolled ? await loadDataCoverage(prisma, storeId, timeZone) : undefined,
       channel,
       tools: agentToolDefs({ booksEnrolled, pack: options.pack, channel }),
-      execute: createToolExecutor(prisma, { storeId, storeName, timeZone, booksEnrolled }, question),
+      execute: createToolExecutor(
+        prisma,
+        { storeId, storeName, timeZone, booksEnrolled, actor: options.actor ?? null, history },
+        question
+      ),
       env: options.env,
       client: options.agentClient,
     });
@@ -647,8 +669,8 @@ export async function answerAiChatQuestion(
     if (agent?.kind === 'answer') {
       return {
         answer: agent.answer,
-        agentId: 'books',
-        agent: AGENT_DISPLAY.books,
+        agentId: 'supervisor',
+        agent: AGENT_DISPLAY.supervisor,
         toolId: agent.toolsUsed.length ? [...new Set(agent.toolsUsed)].join('+') : 'chat',
         lastAsk: agent.lastAsk ?? lastAskIn,
         context: agent.context,
@@ -863,6 +885,7 @@ export async function tryWhatsAppAiChat(
   if (!member?.isActive || (member.role !== 'OWNER' && member.role !== 'MANAGER')) {
     return { handled: false };
   }
+  const actor: ChatActor = { userId: `wa:${input.phoneE164}`, role: member.role, via: 'whatsapp' };
 
   const picked = await resolveWhatsAppAskStore(prisma, input.storeId, text);
   if (picked.clarify) {
@@ -920,6 +943,7 @@ export async function tryWhatsAppAiChat(
     pack,
     channel: 'whatsapp',
     lastAsk: waLastAsk.get(key) || null,
+    actor,
   });
   if (result.skipped) return { handled: false };
   if (result.lastAsk) waLastAsk.set(key, result.lastAsk);

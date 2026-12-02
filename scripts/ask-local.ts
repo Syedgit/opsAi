@@ -32,7 +32,11 @@ async function main(): Promise<void> {
     const history: ChatTurn[] = [];
     for (const question of questions) {
       const started = Date.now();
-      const result = await answerAiChatQuestion(prisma, storeArg, store.storeName, question, { history, channel: 'web' });
+      const result = await answerAiChatQuestion(prisma, storeArg, store.storeName, question, {
+        history,
+        channel: 'web',
+        actor: { userId: 'local-script', role: 'OWNER', via: 'web' },
+      });
       console.log(`\n> ${question}\n[${result.agent} · ${result.toolId} · ${Date.now() - started}ms]\n${result.answer}`);
       history.push({ role: 'user', text: question }, { role: 'assistant', text: result.answer, data: result.context || undefined });
     }

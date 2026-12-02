@@ -56,7 +56,7 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
-type RawRow = { type: string; createdAt: Date; payloadJson: unknown };
+type RawRow = { actionId: string; type: string; createdAt: Date; payloadJson: unknown };
 
 async function rawRows(prisma: PrismaClient, storeId: string, from: string, to: string, timeZone: string) {
   const rows: RawRow[] = await prisma.pendingActions.findMany({
@@ -65,7 +65,7 @@ async function rawRows(prisma: PrismaClient, storeId: string, from: string, to: 
       status: 'CONFIRMED',
       createdAt: { gte: localToUtc(addDaysLocal(from, -14), 0, timeZone), lt: localToUtc(addDaysLocal(to, 2), 0, timeZone) },
     },
-    select: { type: true, createdAt: true, payloadJson: true },
+    select: { actionId: true, type: true, createdAt: true, payloadJson: true },
     orderBy: { createdAt: 'asc' },
     take: 8000,
   });
@@ -110,6 +110,7 @@ function billRows(rows: Awaited<ReturnType<typeof rawRows>>): Row[] {
     if (!total || total <= 0) continue;
     const open = inv ? remainingOf(inv) : p.paid === 'N' ? total : 0;
     out.push({
+      entryId: row.actionId,
       date: row.day,
       vendor: inv?.vendorName || text(p.vendor) || 'Vendor',
       invoiceNumber: inv?.invoiceNumber ?? null,
@@ -146,6 +147,7 @@ function paidOutRows(rows: Awaited<ReturnType<typeof rawRows>>): Row[] {
     const amount = num(row.payload.amount);
     if (amount == null) continue;
     out.push({
+      entryId: row.actionId,
       date: row.day,
       label: text(row.payload.description) ?? text(row.payload.label) ?? 'paid out',
       vendor: text(row.payload.vendor),
@@ -162,14 +164,14 @@ function depositRows(rows: Awaited<ReturnType<typeof rawRows>>): Row[] {
     const nested = payloadOf(row.payload.report);
     const amount =
       reportFromClosePayload(row.payload)?.reportedDeposit ?? num(row.payload.deposit) ?? num(nested.reportedDeposit);
-    if (amount != null) out.push({ date: row.day, amount: round2(amount), source: 'written on close', bank: null });
+    if (amount != null) out.push({ entryId: row.actionId, date: row.day, amount: round2(amount), source: 'written on close', bank: null });
   }
   for (const row of rows) {
     if (row.payload._kind !== 'deposit_receipt') continue;
     const amount = num(row.payload.amount);
     if (amount == null) continue;
     const receipt = payloadOf(row.payload.receipt);
-    out.push({ date: row.day, amount: round2(amount), source: 'deposit slip', bank: text(receipt.bank) });
+    out.push({ entryId: row.actionId, date: row.day, amount: round2(amount), source: 'deposit slip', bank: text(receipt.bank) });
   }
   return out;
 }
@@ -230,6 +232,7 @@ async function taskRows(prisma: PrismaClient, storeId: string, from: string, to:
   return runs.map((r) => {
     const late = r.completedAt ? r.completedAt.getTime() - r.dueAt.getTime() > r.lateAfterMinutes * 60000 : null;
     return {
+      runId: r.id,
       date: r.localDate,
       title: r.title,
       category: r.category,
