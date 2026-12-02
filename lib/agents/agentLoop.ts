@@ -55,6 +55,21 @@ export function agentModel(env: NodeJS.ProcessEnv): string {
   return env.OPENAI_AGENT_MODEL?.trim() || DEFAULT_AGENT_MODEL;
 }
 
+/** Used for the rest of a turn when the main model is rate-limited or down; it has its own quota. */
+export const DEFAULT_FALLBACK_MODEL = 'gpt-4.1';
+
+export function fallbackModel(env: NodeJS.ProcessEnv): string {
+  return env.OPENAI_AGENT_FALLBACK_MODEL?.trim() || DEFAULT_FALLBACK_MODEL;
+}
+
+/** Rate limits, overload and timeouts; bad requests and auth errors are not worth a second model. */
+export function isBusyError(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null)?.status;
+  if (typeof status === 'number') return status === 408 || status === 409 || status === 429 || status >= 500;
+  const name = (error as { name?: unknown } | null)?.name;
+  return name === 'APIConnectionTimeoutError' || name === 'APIConnectionError' || /timed? ?out|ECONNRESET/i.test(String((error as Error)?.message ?? ''));
+}
+
 /** GPT-5 and o-series models reason before answering and take different sampling settings. */
 function isReasoningModel(model: string): boolean {
   return /^(gpt-5|o\d)/i.test(model);
@@ -187,7 +202,8 @@ function parseArgs(raw: string): Record<string, unknown> {
 
 async function defaultClient(apiKey: string): Promise<AgentChatClient> {
   const OpenAI = (await import('openai')).default;
-  return new OpenAI({ apiKey }) as unknown as AgentChatClient;
+  // The SDK retries 429/5xx twice with backoff (honoring retry-after) before the fallback model is tried.
+  return new OpenAI({ apiKey, maxRetries: 2, timeout: 25_000 }) as unknown as AgentChatClient;
 }
 
 const CONTEXT_MAX_CHARS = 4000;
@@ -236,7 +252,8 @@ export async function runAgentLoop(input: {
   client?: AgentChatClient;
 }): Promise<AgentLoopResult | null> {
   const env = input.env ?? process.env;
-  const model = agentModel(env);
+  let model = agentModel(env);
+  const backup = fallbackModel(env);
   const apiKey = env.OPENAI_API_KEY?.trim();
   if (!input.client && !apiKey) return null;
 
@@ -291,13 +308,17 @@ export async function runAgentLoop(input: {
       const choice: ToolChoice =
         step === MAX_STEPS - 1 ? 'none' : step === 0 ? firstChoice : mustFetch ? 'required' : 'auto';
       mustFetch = false;
-      const response = await client.chat.completions.create({
-        model,
-        messages,
-        tools: input.tools,
-        tool_choice: choice,
-        ...samplingFor(model, env),
-      });
+      const call = (m: string) =>
+        client.chat.completions.create({ model: m, messages, tools: input.tools, tool_choice: choice, ...samplingFor(m, env) });
+      let response;
+      try {
+        response = await call(model);
+      } catch (error) {
+        if (!isBusyError(error) || model === backup) throw error;
+        logApp('agent.fallback', { from: model, to: backup, step, ...serializeError(error) });
+        model = backup;
+        response = await call(model);
+      }
       const message = response.choices[0]?.message;
       if (!message) return null;
 

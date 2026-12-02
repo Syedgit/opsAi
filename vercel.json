@@ -210,6 +210,9 @@
     "api/webhook/whatsapp.ts": {
       "maxDuration": 60
     },
+    "api/stores/ask.ts": {
+      "maxDuration": 60
+    },
     "api/stores/tasks.ts": {
       "maxDuration": 30,
       "includeFiles": "node_modules/pdf-parse/**"

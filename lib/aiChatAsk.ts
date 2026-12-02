@@ -20,6 +20,7 @@ import { loadToolFacts, type ToolFactsResult } from './agents/tools/loaders';
 import { runAgentLoop, type AgentChatClient } from './agents/agentLoop';
 import { agentToolDefs, createToolExecutor, loadDataCoverage } from './agents/agentTools';
 import type { ChatActor } from './agents/changeTools';
+import { allowChat } from './agents/chatLimit';
 import { matchStoreFromText } from './understanding/checks';
 import { loadStoreProfiles } from './understanding/storeProfiles';
 import { readStoredSetup } from './tasks/storeSetup';
@@ -645,6 +646,17 @@ export async function answerAiChatQuestion(
 
   // Reasoning loop first; the fixed router below only runs if it cannot answer safely.
   if (!options.route && !options.summarize) {
+    const rate = await allowChat(storeId, { env: options.env });
+    if (!rate.allowed) {
+      logApp('chat.rate_limited', { storeId, count: rate.count, limit: rate.limit, channel });
+      return {
+        answer: 'Lots of questions from your store in the last minute. Give me a minute and ask again.',
+        agentId: 'supervisor',
+        agent: AGENT_DISPLAY.supervisor,
+        toolId: 'rate_limited',
+        lastAsk: lastAskIn,
+      };
+    }
     const store = await prisma.storeConfig.findUnique({ where: { storeId }, select: { timezone: true } });
     const timeZone = store?.timezone?.trim() || 'America/New_York';
     const agent = await runAgentLoop({
