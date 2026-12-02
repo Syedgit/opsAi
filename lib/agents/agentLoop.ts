@@ -14,6 +14,7 @@ const MAX_STEPS = 8;
 
 type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } };
 type AssistantMessage = { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] };
+type ToolChoice = 'auto' | 'none' | 'required' | { type: 'function'; function: { name: string } };
 type LoopMessage =
   | { role: 'system' | 'user'; content: string }
   | AssistantMessage
@@ -26,7 +27,7 @@ export type AgentChatClient = {
         model: string;
         messages: LoopMessage[];
         tools: AgentToolDef[];
-        tool_choice: 'auto' | 'none' | { type: 'function'; function: { name: string } };
+        tool_choice: 'auto' | 'none' | 'required' | { type: 'function'; function: { name: string } };
         temperature: number;
         max_tokens: number;
       }): Promise<{ choices: Array<{ message: { content: string | null; tool_calls?: ToolCall[] } }> }>;
@@ -81,6 +82,7 @@ export function buildAgentSystem(input: {
     '- Use the earlier turns. A follow-up like "how about 11/29", "and card?" or "and the week?" continues the same topic and dates.',
     '- Every question that needs a figure gets a tool call in this turn, follow-ups included. Earlier replies are context only: never answer a number from memory of the conversation.',
     '- A greeting, "anything to follow?" or "what should I check?": call get_today_followups and open with a short briefing of what needs attention.',
+    '- "Expenses", "spending" or "costs": get_sales_report for the period gives buying (vendor bills) and till expenses (paid-outs from the register); give both, their total via calculate, and the top vendors. get_invoices for the same dates adds paid vs open.',
     '- For financials, a month review, or P&L: get_sales_report for the whole period and get_invoices for the same dates, then give sales, buying, till expenses and standing. Standing is not profit: rent, wages and utilities are not tracked.',
     '- When data is missing (for example no confirmed close that day), say so plainly and use what the tool returned to help: the last confirmed close, which days are missing, or the totals that do exist.',
     '- Not tracked at all: payroll and wages, rent, utilities, true profit, forecasts. Say so in one line and offer what you can show.',
@@ -158,8 +160,8 @@ async function defaultClient(apiKey: string): Promise<AgentChatClient> {
 }
 
 /**
- * Returns null when the loop cannot answer safely (no API key, model error, or invented amounts
- * after one correction) so the caller can fall back to the fixed-tool path.
+ * Returns null only when the model is unavailable (no API key or a model error), so the caller can
+ * fall back to the fixed-tool path. An unverifiable figure gets an honest reply, not the fallback.
  */
 export async function runAgentLoop(input: {
   question: string;
@@ -204,21 +206,31 @@ export async function runAgentLoop(input: {
   const greeting = /^(hi+|hello|hey|yo|good (morning|afternoon|evening)|gm)\b[\s!.,]*(zar|there|team)?[\s!.]*$/i.test(
     input.question.trim()
   );
-  const firstChoice =
+  const acknowledgment = /^(thanks?|thank you|thx|ty|ok(ay)?|cool|great|got it|perfect|nice|👍|🙏)[\s!.]*$/i.test(
+    input.question.trim()
+  );
+  // Every turn starts from fresh data; earlier tool results are not in the thread, so answering from memory guesses.
+  const firstChoice: ToolChoice =
     greeting && input.tools.some((t) => t.function.name === 'get_today_followups')
-      ? ({ type: 'function', function: { name: 'get_today_followups' } } as const)
-      : null;
+      ? { type: 'function', function: { name: 'get_today_followups' } }
+      : acknowledgment
+        ? 'auto'
+        : 'required';
   let lastAsk: { toolId: CrewToolId; slots: ToolSlots } | null = null;
   let corrected = false;
+  let mustFetch = false;
 
   try {
     const client = input.client ?? (await defaultClient(apiKey as string));
     for (let step = 0; step < MAX_STEPS; step += 1) {
+      const choice: ToolChoice =
+        step === MAX_STEPS - 1 ? 'none' : step === 0 ? firstChoice : mustFetch ? 'required' : 'auto';
+      mustFetch = false;
       const response = await client.chat.completions.create({
         model,
         messages,
         tools: input.tools,
-        tool_choice: step === 0 && firstChoice ? firstChoice : step === MAX_STEPS - 1 ? 'none' : 'auto',
+        tool_choice: choice,
         temperature: 0.2,
         max_tokens: 700,
       });
@@ -250,14 +262,26 @@ export async function runAgentLoop(input: {
         return { kind: 'answer', answer, toolsUsed, lastAsk };
       }
       if (corrected) {
-        logApp('agent.loop', { ok: false, reason: 'invented_amounts', amounts: invented.slice(0, 5).join(' ') });
-        return null;
+        logApp('agent.loop', {
+          ok: false,
+          reason: 'invented_amounts',
+          amounts: invented.slice(0, 5).join(' '),
+          tools: toolsUsed.join(','),
+          answer: answer.slice(0, 300),
+        });
+        return {
+          kind: 'answer',
+          answer: `I couldn't confirm that figure from what's on file for ${input.storeName}. Can you say which dates or which number you want (sales, bills, till expenses, deposits)?`,
+          toolsUsed,
+          lastAsk,
+        };
       }
       corrected = true;
+      mustFetch = true;
       messages.push({ role: 'assistant', content: answer });
       messages.push({
         role: 'user',
-        content: `(system check) These amounts are not in any tool result: ${invented.join(', ')}. Rewrite the answer using only amounts the tools returned. Do not mention this check.`,
+        content: `(system check) These amounts are not in any tool result from this turn: ${invented.join(', ')}. Call the tool that returns the figure you need, then answer using only amounts the tools returned. If no tool has it, say it is not on file. Do not mention this check.`,
       });
     }
     logApp('agent.loop', { ok: false, reason: 'max_steps', tools: toolsUsed.join(',') });

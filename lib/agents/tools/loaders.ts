@@ -7,7 +7,7 @@ import { ClassificationType, PendingStatus } from '@prisma/client';
 import { loadStoreReport } from '../../storeReport';
 import { loadOpenInvoices } from '../../tasks/invoiceReminder';
 import { InvoiceSchema, WorkScheduleSchema } from '../../understanding/schema';
-import { paymentDueOn, remainingOf, paidOf } from '../../understanding/invoiceBalance';
+import { invoiceFromPayload, paymentDueOn, remainingOf, paidOf } from '../../understanding/invoiceBalance';
 import {
   formatHours,
   formatShiftRange,
@@ -366,22 +366,32 @@ export async function loadToolFacts(
     const raw = row.payloadJson;
     const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
     if (!obj || obj._kind === 'invoice_payment') continue;
-    const parsed = InvoiceSchema.safeParse(obj);
-    if (!parsed.success) continue;
-    const inv = parsed.data;
-    const vendor = inv.vendorName || 'Vendor';
+    const nested = invoiceFromPayload(obj);
+    const flat = nested ? null : InvoiceSchema.safeParse(obj);
+    const amountOnly = typeof obj.amount === 'number' && obj.amount > 0 ? obj.amount : null;
+    const inv =
+      nested ??
+      (flat?.success ? flat.data : null) ??
+      (amountOnly != null
+        ? InvoiceSchema.safeParse({
+            vendorName: typeof obj.vendor === 'string' ? obj.vendor : null,
+            invoiceNumber: null,
+            invoiceDate: null,
+            total: amountOnly,
+            // Amount-only rows are typed expense notes; the open-bills list never counts them as owed.
+            paymentStatus: obj.paid === 'N' ? 'unpaid' : 'paid_other',
+          }).data ?? null
+        : null);
+    if (!inv) continue;
+    const vendor = inv.vendorName || (typeof obj.vendor === 'string' && obj.vendor.trim()) || 'Vendor';
     if (nameHint && !vendor.toLowerCase().includes(nameHint)) continue;
 
-    const d = inv.invoiceDate || null;
-    if (d) {
-      if (d < report.from || d > report.to) continue;
-    } else {
-      const day = row.createdAt.toISOString().slice(0, 10);
-      if (day < report.from || day > report.to) continue;
-    }
+    // Same day the sales report files the bill on (the day it was posted), so both tools agree.
+    const d = localDateString(row.createdAt, timeZone);
+    if (d < report.from || d > report.to) continue;
 
     counted += 1;
-    const total = inv.total || 0;
+    const total = inv.total || amountOnly || 0;
     const remaining = remainingOf(inv);
     const paid = paidOf(inv);
     totalDollars += total;

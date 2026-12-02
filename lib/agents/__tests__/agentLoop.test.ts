@@ -103,14 +103,42 @@ describe('runAgentLoop', () => {
     expect(JSON.stringify(calls[1].messages)).toContain('3924.4');
   });
 
-  it('asks for one rewrite when an amount is invented, then gives up', async () => {
+  it('makes every question fetch data first, even a follow-up', async () => {
     const { client, calls } = fakeClient([
+      { content: null, tool_calls: [call('get_sales_report', { from: '2026-11-01', to: '2026-11-30' })] },
+      { content: 'Till expenses were $0.00.' },
+    ]);
+    await runAgentLoop({
+      ...base,
+      history: [
+        { role: 'user', text: 'total sale in november' },
+        { role: 'assistant', text: 'November sales were $6,029.58.' },
+      ],
+      question: 'how about expenses',
+      client,
+      execute: async () => ({ data: { totals: { expenses: 0 } } }),
+    });
+    expect(calls[0].tool_choice).toBe('required');
+    expect(calls[1].tool_choice).toBe('auto');
+  });
+
+  it('lets a plain thanks answer without a tool', async () => {
+    const { client, calls } = fakeClient([{ content: 'Anytime.' }]);
+    await runAgentLoop({ ...base, question: 'thanks!', client, execute: async () => ({ data: {} }) });
+    expect(calls[0].tool_choice).toBe('auto');
+  });
+
+  it('sends an invented amount back to fetch, then answers honestly instead of falling back', async () => {
+    const { client, calls } = fakeClient([
+      { content: null, tool_calls: [call('get_sales_report', { from: '2026-11-01', to: '2026-11-30' })] },
       { content: 'Profit was $9,999.00.' },
       { content: 'Profit was $9,999.00 again.' },
     ]);
     const result = await runAgentLoop({ ...base, question: 'profit?', client, execute: async () => ({ data: {} }) });
-    expect(result).toBeNull();
-    expect(JSON.stringify(calls[1].messages)).toContain('not in any tool result');
+    expect(JSON.stringify(calls[2].messages)).toContain('not in any tool result');
+    expect(calls[2].tool_choice).toBe('required');
+    expect(result).toMatchObject({ kind: 'answer' });
+    expect(result && result.kind === 'answer' ? result.answer : '').toContain("couldn't confirm");
   });
 
   it('skips WhatsApp data entries', async () => {
