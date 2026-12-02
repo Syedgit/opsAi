@@ -5,7 +5,8 @@
 
 import type { PrismaClient } from '@prisma/client';
 import { loadStoreReport, type StoreReport } from '../storeReport';
-import { addDaysLocal } from '../tasks/time';
+import { addDaysLocal, localDateString } from '../tasks/time';
+import { evaluateArithmetic } from './calc';
 import { loadToolFacts, whoWorkedOnDate } from './tools/loaders';
 import { toolsForSupervisor, type CrewToolId, type ToolSlots } from './tools/catalog';
 import type { VerticalPack } from './packs';
@@ -22,6 +23,7 @@ export type AgentToolName =
   | 'list_connectors'
   | 'list_gmail_rules'
   | 'create_gmail_rule'
+  | 'calculate'
   | 'not_a_question';
 
 export type AgentToolDef = {
@@ -39,6 +41,7 @@ const GATE: Record<AgentToolName, CrewToolId | null> = {
   list_connectors: 'list_connectors',
   list_gmail_rules: 'list_gmail_rules',
   create_gmail_rule: 'create_gmail_rule',
+  calculate: null,
   not_a_question: null,
 };
 
@@ -143,6 +146,23 @@ const DEFS: AgentToolDef[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'calculate',
+      description:
+        'Do arithmetic on figures from tool results: differences, totals across periods, averages per day, percent change ((new - old) / old * 100). Numbers, + - * / and parentheses only. Use this for every derived amount instead of doing math yourself; call it once per figure you need.',
+      parameters: {
+        type: 'object',
+        properties: {
+          expression: { type: 'string', description: 'e.g. "3924.40 - 2350.00" or "(3924.40 - 2350) / 2350 * 100"' },
+          label: { type: 'string', description: 'What the result means, e.g. "November minus October sales".' },
+        },
+        required: ['expression'],
+        additionalProperties: false,
+      },
+    },
+  },
 ];
 
 const NOT_A_QUESTION: AgentToolDef = {
@@ -209,7 +229,8 @@ async function salesReport(prisma: PrismaClient, storeId: string, args: Record<s
     from: report.from,
     to: report.to,
     daysInRange: report.days.length,
-    totals: report.totals,
+    daysWithClose: withClose.length,
+    totals: { ...report.totals, closeReports: report.totals.closes, closes: undefined },
     days: withClose.slice(-31).map((d) => ({
       day: d.day,
       sales: d.sales,
@@ -235,7 +256,27 @@ export type ToolRunResult = {
   skip?: boolean;
 };
 
-export type AgentToolExecutor = (name: string, args: Record<string, unknown>) => Promise<ToolRunResult>;
+/** Figures already seen this turn (cents), so derived math can only start from real data. */
+export type ToolContext = { allowedCents: Set<number> };
+
+export type AgentToolExecutor = (
+  name: string,
+  args: Record<string, unknown>,
+  context?: ToolContext
+) => Promise<ToolRunResult>;
+
+/** Operands that are not tool figures; small whole numbers (day counts, 100 for percent) are fine. */
+export function untrustedOperands(expression: string, allowedCents: Set<number>): string[] {
+  const cleaned = expression.replace(/\$/g, '').replace(/(\d),(?=\d{3}\b)/g, '$1');
+  const bad: string[] = [];
+  for (const raw of cleaned.match(/\d+(?:\.\d+)?%?/g) || []) {
+    const n = Number(raw.replace('%', ''));
+    if (Number.isInteger(n) && n <= 366) continue;
+    if (allowedCents.has(Math.round(n * 100))) continue;
+    bad.push(raw);
+  }
+  return bad;
+}
 
 export function createToolExecutor(
   prisma: PrismaClient,
@@ -249,7 +290,7 @@ export function createToolExecutor(
     return loaded.facts;
   };
 
-  return async (name, args) => {
+  return async (name, args, context) => {
     switch (name as AgentToolName) {
       case 'get_sales_report': {
         const from = isoArg(args.from);
@@ -296,12 +337,50 @@ export function createToolExecutor(
           }),
         };
       }
+      case 'calculate': {
+        const expression = str(args.expression);
+        if (!expression) return { data: { error: 'expression is required' } };
+        const untrusted = context ? untrustedOperands(expression, context.allowedCents) : [];
+        if (untrusted.length) {
+          return {
+            data: {
+              error: `These numbers are not in any tool result: ${untrusted.join(', ')}. Fetch the figures with a data tool first.`,
+              expression,
+            },
+          };
+        }
+        try {
+          return { data: { label: str(args.label), expression, result: round2(evaluateArithmetic(expression)) } };
+        } catch (error) {
+          return { data: { error: error instanceof Error ? error.message : 'Could not calculate', expression } };
+        }
+      }
       case 'not_a_question':
         return { data: { ok: true }, skip: true };
       default:
         return { data: { error: `Unknown tool ${name}` } };
     }
   };
+}
+
+/** One line per data source: how much confirmed data exists and for which dates. Never throws. */
+export async function loadDataCoverage(prisma: PrismaClient, storeId: string, timeZone: string): Promise<string> {
+  const span = async (type: 'STORE_SALES' | 'INVOICE_EXPENSE', label: string) => {
+    const agg = await prisma.pendingActions.aggregate({
+      where: { storeId, status: 'CONFIRMED', type },
+      _count: { _all: true },
+      _min: { createdAt: true },
+      _max: { createdAt: true },
+    });
+    const count = agg._count._all;
+    if (!count || !agg._min.createdAt || !agg._max.createdAt) return `${label}: none on file yet.`;
+    return `${label}: ${count} on file, first ${localDateString(agg._min.createdAt, timeZone)}, latest ${localDateString(agg._max.createdAt, timeZone)} (dates they were sent).`;
+  };
+  try {
+    return [await span('STORE_SALES', 'Confirmed closes'), await span('INVOICE_EXPENSE', 'Vendor invoices')].join('\n');
+  } catch {
+    return '';
+  }
 }
 
 export function serializeToolResult(data: unknown): string {

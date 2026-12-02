@@ -18,7 +18,7 @@ import {
 } from './agents/askVerify';
 import { loadToolFacts, type ToolFactsResult } from './agents/tools/loaders';
 import { runAgentLoop, type AgentChatClient } from './agents/agentLoop';
-import { agentToolDefs, createToolExecutor } from './agents/agentTools';
+import { agentToolDefs, createToolExecutor, loadDataCoverage } from './agents/agentTools';
 import { matchStoreFromText } from './understanding/checks';
 import { loadStoreProfiles } from './understanding/storeProfiles';
 import { readStoredSetup } from './tasks/storeSetup';
@@ -624,11 +624,13 @@ export async function answerAiChatQuestion(
   // Reasoning loop first; the fixed router below only runs if it cannot answer safely.
   if (!options.route && !options.summarize) {
     const store = await prisma.storeConfig.findUnique({ where: { storeId }, select: { timezone: true } });
+    const timeZone = store?.timezone?.trim() || 'America/New_York';
     const agent = await runAgentLoop({
       question,
       history,
       storeName,
-      timeZone: store?.timezone?.trim() || 'America/New_York',
+      timeZone,
+      coverage: booksEnrolled ? await loadDataCoverage(prisma, storeId, timeZone) : undefined,
       channel,
       tools: agentToolDefs({ booksEnrolled, pack: options.pack, channel }),
       execute: createToolExecutor(prisma, { storeId, storeName }, question),

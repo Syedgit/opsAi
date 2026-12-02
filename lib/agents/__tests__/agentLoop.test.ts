@@ -6,12 +6,13 @@ import {
   trimFillerCloser,
   type AgentChatClient,
 } from '../agentLoop';
-import { agentToolDefs } from '../agentTools';
+import { agentToolDefs, untrustedOperands } from '../agentTools';
+import { evaluateArithmetic } from '../calc';
 
 type Reply = { content: string | null; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> };
 
 function fakeClient(replies: Reply[]) {
-  const calls: Array<{ messages: unknown[]; tool_choice: string }> = [];
+  const calls: Array<{ messages: unknown[]; tool_choice: unknown }> = [];
   const client: AgentChatClient = {
     chat: {
       completions: {
@@ -128,6 +129,51 @@ describe('runAgentLoop', () => {
   it('returns null without a model so the fixed router can answer', async () => {
     const result = await runAgentLoop({ ...base, question: 'hi', env: {} as NodeJS.ProcessEnv, execute: async () => ({ data: {} }) });
     expect(result).toBeNull();
+  });
+});
+
+describe('calculate', () => {
+  it('does plain arithmetic, money formats and percent', () => {
+    expect(evaluateArithmetic('$3,924.40 - 2,350')).toBeCloseTo(1574.4);
+    expect(evaluateArithmetic('(3924.40 - 2350) / 2350 * 100')).toBeCloseTo(66.9957, 3);
+    expect(evaluateArithmetic('-(10 + 5) * 2')).toBe(-30);
+    expect(evaluateArithmetic('50%')).toBe(0.5);
+  });
+
+  it('rejects anything that is not arithmetic', () => {
+    expect(() => evaluateArithmetic('process.exit()')).toThrow();
+    expect(() => evaluateArithmetic('1 / 0')).toThrow();
+    expect(() => evaluateArithmetic('2 +')).toThrow();
+  });
+
+  it('only allows operands from tool results (or small counts)', () => {
+    const allowed = collectAllowedCents({ sales: 3924.4, october: 2350 });
+    expect(untrustedOperands('3924.40 - 2350', allowed)).toEqual([]);
+    expect(untrustedOperands('3924.40 / 30 * 100', allowed)).toEqual([]);
+    expect(untrustedOperands('5000 - 2350', allowed)).toEqual(['5000']);
+  });
+});
+
+describe('greeting', () => {
+  it('forces the first step to fetch today’s follow-ups', async () => {
+    const { client, calls } = fakeClient([
+      { content: null, tool_calls: [call('get_today_followups', {})] },
+      { content: 'Two tasks are overdue today.' },
+    ]);
+    await runAgentLoop({
+      history: [],
+      storeName: 'Rockaway',
+      timeZone: 'America/New_York',
+      channel: 'web',
+      tools: agentToolDefs({ booksEnrolled: true, channel: 'web' }),
+      now,
+      env,
+      question: 'hi',
+      client,
+      execute: async () => ({ data: { overdue: 2 } }),
+    });
+    expect(calls[0].tool_choice).toEqual({ type: 'function', function: { name: 'get_today_followups' } });
+    expect(calls[1].tool_choice).toBe('auto');
   });
 });
 

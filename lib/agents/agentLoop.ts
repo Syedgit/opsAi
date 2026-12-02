@@ -10,7 +10,7 @@ import { serializeToolResult, type AgentToolDef, type AgentToolExecutor } from '
 import type { CrewToolId, ToolSlots } from './tools/catalog';
 import type { ChatTurn } from './supervisor';
 
-const MAX_STEPS = 6;
+const MAX_STEPS = 8;
 
 type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } };
 type AssistantMessage = { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] };
@@ -26,7 +26,7 @@ export type AgentChatClient = {
         model: string;
         messages: LoopMessage[];
         tools: AgentToolDef[];
-        tool_choice: 'auto' | 'none';
+        tool_choice: 'auto' | 'none' | { type: 'function'; function: { name: string } };
         temperature: number;
         max_tokens: number;
       }): Promise<{ choices: Array<{ message: { content: string | null; tool_calls?: ToolCall[] } }> }>;
@@ -57,6 +57,8 @@ export function buildAgentSystem(input: {
   timeZone: string;
   now: Date;
   channel: 'web' | 'whatsapp';
+  /** What confirmed data exists for this store (from loadDataCoverage). */
+  coverage?: string;
 }): string {
   const today = localDateString(input.now, input.timeZone);
   const yesterday = addDaysLocal(today, -1);
@@ -66,9 +68,15 @@ export function buildAgentSystem(input: {
   return [
     `You are Zar, the operations assistant for ${input.storeName}. You talk with the owner or a manager in a ${input.channel === 'whatsapp' ? 'WhatsApp chat' : 'web chat'}.`,
     `Today is ${weekdayName(today)} ${today} (${input.timeZone}). Yesterday was ${yesterday}. This month so far: ${monthStart} to ${today}. Last month: ${lastMonthStart} to ${lastMonthEnd}.`,
+    ...(input.coverage ? ['', 'Data on file:', input.coverage] : []),
     '',
     'How to work:',
-    '- Think about what the owner actually wants, then call tools to get the facts. You can call several tools, look at the results, and call more before answering.',
+    '- First decide what the owner is really after (a number, a comparison, a reason, a to-do, a setup change) and what would fully answer it. Then fetch exactly that.',
+    '- You can call several tools at once, look at the results, and call more before answering. If a result is empty or surprising, check a nearby period or a related tool before concluding.',
+    '- Comparisons ("vs", "compare", "more than", "up or down"): fetch both periods, then use calculate for the difference and percent change, and say which is higher.',
+    '- "Why" questions (why is standing low, why are sales down): look at the per-day rows, missing closes, buying and expenses in the result and point to the concrete driver. Say plainly when the data cannot explain it.',
+    '- Averages and trends: use calculate (e.g. total sales / days with a close) and say how many days the average is based on.',
+    '- If what they ask falls outside "Data on file", say what range does exist instead of reporting zeros as if they were real.',
     '- Work out dates yourself: "yesterday", "last week", "November", "since the month closed" (= last full month), "month end", a bare date like 11/30. Assume the current year unless that puts the date in the future.',
     '- Use the earlier turns. A follow-up like "how about 11/29", "and card?" or "and the week?" continues the same topic and dates.',
     '- Every question that needs a figure gets a tool call in this turn, follow-ups included. Earlier replies are context only: never answer a number from memory of the conversation.',
@@ -79,7 +87,8 @@ export function buildAgentSystem(input: {
     '- Ask one short question only when you truly cannot tell what they mean even after looking at the data.',
     '',
     'Rules:',
-    '- Every dollar amount you write must appear in a tool result. Do not add, subtract or estimate amounts yourself; report the figures the tools give.',
+    '- Every dollar amount you write must come from a tool result or a calculate result. Never do math in your head; use calculate for any sum, difference, average or percent.',
+    '- Partial data: when days are missing a close, say the totals cover only the days on file (e.g. "5 of 30 days").',
     '- Never claim data you did not get from a tool.',
     '- Plain text only: no markdown headers, tables or bold. Short lines; "•" for lists. Money like $1,234.56.',
     '- Lead with the answer. 2–8 lines. At most one specific next step tied to the data (e.g. "Want the week?"). Never end with "anything else?", "let me know" or "feel free to ask".',
@@ -161,6 +170,7 @@ export async function runAgentLoop(input: {
   tools: AgentToolDef[];
   execute: AgentToolExecutor;
   now?: Date;
+  coverage?: string;
   env?: NodeJS.ProcessEnv;
   client?: AgentChatClient;
 }): Promise<AgentLoopResult | null> {
@@ -177,6 +187,7 @@ export async function runAgentLoop(input: {
         timeZone: input.timeZone,
         now: input.now ?? new Date(),
         channel: input.channel,
+        coverage: input.coverage,
       }),
     },
     ...input.history.slice(-10).map((t) => ({ role: t.role, content: t.text.slice(0, 1500) }) as LoopMessage),
@@ -189,6 +200,14 @@ export async function runAgentLoop(input: {
     if (turn.role === 'assistant') collectAllowedCents(turn.text, allowed);
   }
   const toolsUsed: string[] = [];
+  // A bare greeting opens with today's briefing rather than "how can I help?".
+  const greeting = /^(hi+|hello|hey|yo|good (morning|afternoon|evening)|gm)\b[\s!.,]*(zar|there|team)?[\s!.]*$/i.test(
+    input.question.trim()
+  );
+  const firstChoice =
+    greeting && input.tools.some((t) => t.function.name === 'get_today_followups')
+      ? ({ type: 'function', function: { name: 'get_today_followups' } } as const)
+      : null;
   let lastAsk: { toolId: CrewToolId; slots: ToolSlots } | null = null;
   let corrected = false;
 
@@ -199,7 +218,7 @@ export async function runAgentLoop(input: {
         model,
         messages,
         tools: input.tools,
-        tool_choice: step === MAX_STEPS - 1 ? 'none' : 'auto',
+        tool_choice: step === 0 && firstChoice ? firstChoice : step === MAX_STEPS - 1 ? 'none' : 'auto',
         temperature: 0.2,
         max_tokens: 700,
       });
@@ -210,7 +229,7 @@ export async function runAgentLoop(input: {
         messages.push({ role: 'assistant', content: message.content ?? null, tool_calls: message.tool_calls });
         for (const call of message.tool_calls) {
           const args = parseArgs(call.function.arguments);
-          const result = await input.execute(call.function.name, args);
+          const result = await input.execute(call.function.name, args, { allowedCents: allowed });
           if (result.skip) {
             logApp('agent.loop', { ok: true, skipped: true, steps: step + 1 });
             return { kind: 'skip' };
