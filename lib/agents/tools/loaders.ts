@@ -310,9 +310,13 @@ export async function loadToolFacts(
   }
 
   // invoice_period_summary
-  const period = periodOf(slots);
   const status = slots.status === 'paid' || slots.status === 'open' ? slots.status : 'all';
-  const report = await loadStoreReport(prisma, storeId, { period });
+  const invFrom = typeof slots.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(slots.from) ? slots.from : null;
+  const invTo = typeof slots.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(slots.to) ? slots.to : null;
+  const report =
+    slots.period === 'custom' && invFrom && invTo
+      ? await loadStoreReport(prisma, storeId, { period: 'custom', from: invFrom, to: invTo })
+      : await loadStoreReport(prisma, storeId, { period: periodOf(slots) });
   if ('error' in report) {
     return {
       toolId: 'invoice_period_summary',
@@ -625,7 +629,7 @@ async function loadOpsTodayFacts(
 }
 
 /** Shared: who is listed on a calendar date from confirmed schedules. */
-async function whoWorkedOnDate(
+export async function whoWorkedOnDate(
   prisma: PrismaClient,
   storeId: string,
   date: string

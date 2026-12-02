@@ -1,0 +1,250 @@
+/**
+ * Zar's reasoning loop: the model reads the question and thread, calls data tools as many times
+ * as it needs (seeing each result), then answers in its own words. Every dollar amount in the
+ * reply must come from a tool result, so it can reason freely without inventing money.
+ */
+
+import { addDaysLocal, localDateString } from '../tasks/time';
+import { logApp, logAppError, serializeError } from '../requestLog';
+import { serializeToolResult, type AgentToolDef, type AgentToolExecutor } from './agentTools';
+import type { CrewToolId, ToolSlots } from './tools/catalog';
+import type { ChatTurn } from './supervisor';
+
+const MAX_STEPS = 6;
+
+type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } };
+type AssistantMessage = { role: 'assistant'; content: string | null; tool_calls?: ToolCall[] };
+type LoopMessage =
+  | { role: 'system' | 'user'; content: string }
+  | AssistantMessage
+  | { role: 'tool'; tool_call_id: string; content: string };
+
+export type AgentChatClient = {
+  chat: {
+    completions: {
+      create(body: {
+        model: string;
+        messages: LoopMessage[];
+        tools: AgentToolDef[];
+        tool_choice: 'auto' | 'none';
+        temperature: number;
+        max_tokens: number;
+      }): Promise<{ choices: Array<{ message: { content: string | null; tool_calls?: ToolCall[] } }> }>;
+    };
+  };
+};
+
+export type AgentLoopResult =
+  | { kind: 'answer'; answer: string; toolsUsed: string[]; lastAsk: { toolId: CrewToolId; slots: ToolSlots } | null }
+  | { kind: 'skip' };
+
+export function agentModel(env: NodeJS.ProcessEnv): string | null {
+  return (
+    env.OPENAI_AGENT_MODEL?.trim() ||
+    env.OPENAI_EXTRACTION_MODEL?.trim() ||
+    env.OPENAI_TEXT_MODEL?.trim() ||
+    env.OPENAI_MODEL?.trim() ||
+    null
+  );
+}
+
+function weekdayName(iso: string): string {
+  return new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+}
+
+export function buildAgentSystem(input: {
+  storeName: string;
+  timeZone: string;
+  now: Date;
+  channel: 'web' | 'whatsapp';
+}): string {
+  const today = localDateString(input.now, input.timeZone);
+  const yesterday = addDaysLocal(today, -1);
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const lastMonthEnd = addDaysLocal(monthStart, -1);
+  const lastMonthStart = `${lastMonthEnd.slice(0, 7)}-01`;
+  return [
+    `You are Zar, the operations assistant for ${input.storeName}. You talk with the owner or a manager in a ${input.channel === 'whatsapp' ? 'WhatsApp chat' : 'web chat'}.`,
+    `Today is ${weekdayName(today)} ${today} (${input.timeZone}). Yesterday was ${yesterday}. This month so far: ${monthStart} to ${today}. Last month: ${lastMonthStart} to ${lastMonthEnd}.`,
+    '',
+    'How to work:',
+    '- Think about what the owner actually wants, then call tools to get the facts. You can call several tools, look at the results, and call more before answering.',
+    '- Work out dates yourself: "yesterday", "last week", "November", "since the month closed" (= last full month), "month end", a bare date like 11/30. Assume the current year unless that puts the date in the future.',
+    '- Use the earlier turns. A follow-up like "how about 11/29", "and card?" or "and the week?" continues the same topic and dates.',
+    '- Every question that needs a figure gets a tool call in this turn, follow-ups included. Earlier replies are context only: never answer a number from memory of the conversation.',
+    '- A greeting, "anything to follow?" or "what should I check?": call get_today_followups and open with a short briefing of what needs attention.',
+    '- For financials, a month review, or P&L: get_sales_report for the whole period and get_invoices for the same dates, then give sales, buying, till expenses and standing. Standing is not profit: rent, wages and utilities are not tracked.',
+    '- When data is missing (for example no confirmed close that day), say so plainly and use what the tool returned to help: the last confirmed close, which days are missing, or the totals that do exist.',
+    '- Not tracked at all: payroll and wages, rent, utilities, true profit, forecasts. Say so in one line and offer what you can show.',
+    '- Ask one short question only when you truly cannot tell what they mean even after looking at the data.',
+    '',
+    'Rules:',
+    '- Every dollar amount you write must appear in a tool result. Do not add, subtract or estimate amounts yourself; report the figures the tools give.',
+    '- Never claim data you did not get from a tool.',
+    '- Plain text only: no markdown headers, tables or bold. Short lines; "•" for lists. Money like $1,234.56.',
+    '- Lead with the answer. 2–8 lines. At most one specific next step tied to the data (e.g. "Want the week?"). Never end with "anything else?", "let me know" or "feel free to ask".',
+    ...(input.channel === 'whatsapp'
+      ? ['- If the message is staff posting data (a close, invoice amounts, OK / FIX), call not_a_question and nothing else.']
+      : []),
+  ].join('\n');
+}
+
+/** Cents values for every number in tool results (amounts the reply may quote). */
+export function collectAllowedCents(data: unknown, out: Set<number> = new Set()): Set<number> {
+  if (typeof data === 'number' && Number.isFinite(data)) {
+    out.add(Math.round(Math.abs(data) * 100));
+  } else if (typeof data === 'string') {
+    for (const cents of moneyCentsIn(data)) out.add(cents);
+  } else if (Array.isArray(data)) {
+    for (const item of data) collectAllowedCents(item, out);
+  } else if (data && typeof data === 'object') {
+    for (const value of Object.values(data)) collectAllowedCents(value, out);
+  }
+  return out;
+}
+
+function moneyCentsIn(text: string): number[] {
+  const out: number[] = [];
+  for (const m of text.match(/\$\s*-?\d[\d,]*(?:\.\d+)?/g) || []) {
+    const n = Number(m.replace(/[$,\s-]/g, ''));
+    if (Number.isFinite(n)) out.push(Math.round(n * 100));
+  }
+  return out;
+}
+
+/** Dollar amounts in the reply that no tool returned. Whole-dollar mentions may round a tool figure. */
+export function inventedAmounts(answer: string, allowed: Set<number>): string[] {
+  const bad: string[] = [];
+  for (const m of answer.match(/\$\s*-?\d[\d,]*(?:\.\d+)?/g) || []) {
+    const cents = Math.round(Number(m.replace(/[$,\s-]/g, '')) * 100);
+    if (!Number.isFinite(cents) || allowed.has(cents)) continue;
+    const whole = !m.includes('.');
+    if (whole && [...allowed].some((a) => Math.abs(a - cents) < 100)) continue;
+    bad.push(m.trim());
+  }
+  return bad;
+}
+
+const FILLER_SENTENCE =
+  /(^|\s)[^.!?\n]*\b(let me know|feel free|anything else|happy to help|further assistance)\b[^.!?\n]*[.!?]?\s*$/i;
+
+/** Drop a trailing "let me know / anything else?" sentence the model sometimes adds anyway. */
+export function trimFillerCloser(answer: string): string {
+  const trimmed = answer.replace(FILLER_SENTENCE, '').trim();
+  return trimmed.length >= 20 ? trimmed : answer.trim();
+}
+
+function parseArgs(raw: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(raw || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function defaultClient(apiKey: string): Promise<AgentChatClient> {
+  const OpenAI = (await import('openai')).default;
+  return new OpenAI({ apiKey }) as unknown as AgentChatClient;
+}
+
+/**
+ * Returns null when the loop cannot answer safely (no API key, model error, or invented amounts
+ * after one correction) so the caller can fall back to the fixed-tool path.
+ */
+export async function runAgentLoop(input: {
+  question: string;
+  history: ChatTurn[];
+  storeName: string;
+  timeZone: string;
+  channel: 'web' | 'whatsapp';
+  tools: AgentToolDef[];
+  execute: AgentToolExecutor;
+  now?: Date;
+  env?: NodeJS.ProcessEnv;
+  client?: AgentChatClient;
+}): Promise<AgentLoopResult | null> {
+  const env = input.env ?? process.env;
+  const model = agentModel(env);
+  const apiKey = env.OPENAI_API_KEY?.trim();
+  if (!model || (!input.client && !apiKey)) return null;
+
+  const messages: LoopMessage[] = [
+    {
+      role: 'system',
+      content: buildAgentSystem({
+        storeName: input.storeName,
+        timeZone: input.timeZone,
+        now: input.now ?? new Date(),
+        channel: input.channel,
+      }),
+    },
+    ...input.history.slice(-10).map((t) => ({ role: t.role, content: t.text.slice(0, 1500) }) as LoopMessage),
+    { role: 'user', content: input.question },
+  ];
+
+  const allowed = new Set<number>();
+  // Earlier replies in this thread already passed the check, so their figures may be repeated.
+  for (const turn of input.history) {
+    if (turn.role === 'assistant') collectAllowedCents(turn.text, allowed);
+  }
+  const toolsUsed: string[] = [];
+  let lastAsk: { toolId: CrewToolId; slots: ToolSlots } | null = null;
+  let corrected = false;
+
+  try {
+    const client = input.client ?? (await defaultClient(apiKey as string));
+    for (let step = 0; step < MAX_STEPS; step += 1) {
+      const response = await client.chat.completions.create({
+        model,
+        messages,
+        tools: input.tools,
+        tool_choice: step === MAX_STEPS - 1 ? 'none' : 'auto',
+        temperature: 0.2,
+        max_tokens: 700,
+      });
+      const message = response.choices[0]?.message;
+      if (!message) return null;
+
+      if (message.tool_calls?.length) {
+        messages.push({ role: 'assistant', content: message.content ?? null, tool_calls: message.tool_calls });
+        for (const call of message.tool_calls) {
+          const args = parseArgs(call.function.arguments);
+          const result = await input.execute(call.function.name, args);
+          if (result.skip) {
+            logApp('agent.loop', { ok: true, skipped: true, steps: step + 1 });
+            return { kind: 'skip' };
+          }
+          toolsUsed.push(call.function.name);
+          if (result.lastAsk) lastAsk = result.lastAsk;
+          collectAllowedCents(result.data, allowed);
+          messages.push({ role: 'tool', tool_call_id: call.id, content: serializeToolResult(result.data) });
+        }
+        continue;
+      }
+
+      const answer = message.content ? trimFillerCloser(message.content) : '';
+      if (!answer) return null;
+      const invented = inventedAmounts(answer, allowed);
+      if (invented.length === 0) {
+        logApp('agent.loop', { ok: true, steps: step + 1, tools: toolsUsed.join(',') || 'none', chars: answer.length });
+        return { kind: 'answer', answer, toolsUsed, lastAsk };
+      }
+      if (corrected) {
+        logApp('agent.loop', { ok: false, reason: 'invented_amounts', amounts: invented.slice(0, 5).join(' ') });
+        return null;
+      }
+      corrected = true;
+      messages.push({ role: 'assistant', content: answer });
+      messages.push({
+        role: 'user',
+        content: `(system check) These amounts are not in any tool result: ${invented.join(', ')}. Rewrite the answer using only amounts the tools returned. Do not mention this check.`,
+      });
+    }
+    logApp('agent.loop', { ok: false, reason: 'max_steps', tools: toolsUsed.join(',') });
+    return null;
+  } catch (error) {
+    logAppError('agent.loop', { model, ...serializeError(error) });
+    return null;
+  }
+}

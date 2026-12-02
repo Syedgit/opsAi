@@ -21,6 +21,8 @@ describe('looksLikeAiChatQuestion', () => {
     expect(looksLikeAiChatQuestion('what connectors do we have')).toBe(true);
     expect(looksLikeAiChatQuestion('is gmail connected')).toBe(true);
     expect(looksLikeAiChatQuestion('show gmail rules')).toBe(true);
+    expect(looksLikeAiChatQuestion('since the month of november closed can we look at financials')).toBe(true);
+    expect(looksLikeAiChatQuestion('how much cash on 11/30?')).toBe(true);
     expect(looksLikeAiChatQuestion('alert me when mail from billing@x.com contains Test-sza')).toBe(true);
   });
 

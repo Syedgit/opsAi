@@ -51,5 +51,9 @@ samples/cases/
 # Inspector reports: confidential and contain names and emails
 Debrief_Report_*.pdf
 
-# Local competitive screenshots (not for deploy)
-zenzap/
+# Local reference screenshots (never committed)
+photos/
+references/
+Screenshot*.png
+Screen Shot*.png
+Screen Recording*.mov

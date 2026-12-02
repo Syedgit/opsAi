@@ -26,10 +26,10 @@ describe('agents crew config', () => {
   });
 
   it('saves a custom WhatsApp lead name from onboarding', () => {
-    const next = withStoreAgentsUpdate({}, { leadName: 'Munja' });
-    expect(readStoreAgentsConfig(next).leadName).toBe('Munja');
-    expect(agentsBoardPayload(next).leadName).toBe('Munja');
-    expect(agentsBoardPayload(next).marketingLine).toMatch(/Munja/);
+    const next = withStoreAgentsUpdate({}, { leadName: 'Ava' });
+    expect(readStoreAgentsConfig(next).leadName).toBe('Ava');
+    expect(agentsBoardPayload(next).leadName).toBe('Ava');
+    expect(agentsBoardPayload(next).marketingLine).toMatch(/Ava/);
   });
 
   it('mirrors books from aiChat.enrolled and keeps core agents on', () => {

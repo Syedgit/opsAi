@@ -17,6 +17,8 @@ import {
   type ExitLeadResult,
 } from './agents/askVerify';
 import { loadToolFacts, type ToolFactsResult } from './agents/tools/loaders';
+import { runAgentLoop, type AgentChatClient } from './agents/agentLoop';
+import { agentToolDefs, createToolExecutor } from './agents/agentTools';
 import { matchStoreFromText } from './understanding/checks';
 import { loadStoreProfiles } from './understanding/storeProfiles';
 import { readStoredSetup } from './tasks/storeSetup';
@@ -39,6 +41,42 @@ export function pushWaThread(storeId: string, phoneE164: string, turn: ChatTurn)
   const prev = waThreads.get(key) || [];
   const next = [...prev, turn].slice(-10);
   waThreads.set(key, next);
+}
+
+const WA_THREAD_WINDOW_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Recent 1:1 chat turns from the message log (question + saved answer), so follow-ups keep their
+ * context even when each WhatsApp message lands on a fresh serverless instance.
+ */
+export async function loadWaThreadFromLog(
+  prisma: PrismaClient,
+  storeId: string,
+  phoneE164: string,
+  now = new Date()
+): Promise<ChatTurn[]> {
+  try {
+    const rows = await prisma.messageLog.findMany({
+      where: {
+        phoneE164,
+        storeId,
+        classification: 'AI_CHAT',
+        createdAt: { gte: new Date(now.getTime() - WA_THREAD_WINDOW_MS) },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 5,
+      select: { messageText: true, extractedData: true },
+    });
+    const turns: ChatTurn[] = [];
+    for (const row of rows.reverse()) {
+      const answer = (row.extractedData as { answer?: unknown } | null)?.answer;
+      if (!row.messageText || typeof answer !== 'string' || !answer.trim()) continue;
+      turns.push({ role: 'user', text: row.messageText }, { role: 'assistant', text: answer });
+    }
+    return turns;
+  } catch {
+    return [];
+  }
 }
 
 const QUESTION_HINT =
@@ -117,14 +155,21 @@ const SUMMARY_SYSTEM = [
   'No “feel free to ask” or similar fluff closers.',
 ].join(' ');
 
+const ASK_START =
+  /^(how|what|when|where|why|who|which|can|could|would|do|does|did|is|are|was|were|show|tell|give|list|any|should|pull|check|compare|since|lets|let's|i want|i need)\b/i;
+
+const REPORT_HINT = /\b(financials?|p\s*&\s*l|pnl|report|numbers|summary|breakdown|recap|month[-\s]?end|missing closes?)\b/i;
+
 export function looksLikeAiChatQuestion(text: string): boolean {
   const t = text.trim();
   if (t.length < 3 || t.length > 500) return false;
-  if (ENTRY_HINT.test(t)) return false;
   // Connector setup before the digit gate — From addresses / rule text often include numbers.
   if (CONNECTOR_HINT.test(t)) return true;
+  // Clearly asking ("how much cash on 11/30?", "can we look at financials") even with numbers or till words.
+  if (t.endsWith('?') || ASK_START.test(t)) return true;
+  if (ENTRY_HINT.test(t)) return false;
   if (/\d/.test(t) || /\$/.test(t)) return false;
-  return QUESTION_HINT.test(t);
+  return QUESTION_HINT.test(t) || REPORT_HINT.test(t);
 }
 
 function money(n: number): string {
@@ -521,6 +566,8 @@ export async function answerAiChatQuestion(
     channel?: 'web' | 'whatsapp';
     /** Previous successful tool+slots for follow-up binding. */
     lastAsk?: LastAskState | null;
+    /** Test hook for the reasoning loop's model client. */
+    agentClient?: AgentChatClient;
   } = {}
 ): Promise<CrewAnswer> {
   // Legacy test hook: topic classifier → same loaders via tool id mapping.
@@ -573,6 +620,35 @@ export async function answerAiChatQuestion(
   const history = options.history ?? [];
   const channel = options.channel ?? 'web';
   const lastAskIn = options.lastAsk ? parseLastAsk(options.lastAsk) : null;
+
+  // Reasoning loop first; the fixed router below only runs if it cannot answer safely.
+  if (!options.route && !options.summarize) {
+    const store = await prisma.storeConfig.findUnique({ where: { storeId }, select: { timezone: true } });
+    const agent = await runAgentLoop({
+      question,
+      history,
+      storeName,
+      timeZone: store?.timezone?.trim() || 'America/New_York',
+      channel,
+      tools: agentToolDefs({ booksEnrolled, pack: options.pack, channel }),
+      execute: createToolExecutor(prisma, { storeId, storeName }, question),
+      env: options.env,
+      client: options.agentClient,
+    });
+    if (agent?.kind === 'skip') {
+      return { answer: '', skipped: true, agentId: 'supervisor', agent: AGENT_DISPLAY.supervisor, toolId: 'not_ai_chat', lastAsk: lastAskIn };
+    }
+    if (agent?.kind === 'answer') {
+      return {
+        answer: agent.answer,
+        agentId: 'books',
+        agent: AGENT_DISPLAY.books,
+        toolId: agent.toolsUsed.length ? [...new Set(agent.toolsUsed)].join('+') : 'chat',
+        lastAsk: agent.lastAsk ?? lastAskIn,
+      };
+    }
+  }
+
   const plan = await runAskPlan(question, {
     history,
     booksEnrolled,
@@ -765,7 +841,10 @@ export async function tryWhatsAppAiChat(
 
   const text = input.text.trim();
   // Allow short follow-ups when we already have a Books thread on the home store.
-  const homeHistory = getWaThread(input.storeId, input.phoneE164);
+  const memoryHistory = getWaThread(input.storeId, input.phoneE164);
+  const homeHistory = memoryHistory.length
+    ? memoryHistory
+    : await loadWaThreadFromLog(prisma, input.storeId, input.phoneE164);
   const followUp =
     homeHistory.length > 0 && text.length >= 2 && text.length <= 80 && !ENTRY_HINT.test(text);
   if (!looksLikeAiChatQuestion(text) && !followUp) return { handled: false };
@@ -817,7 +896,13 @@ export async function tryWhatsAppAiChat(
   const pack = resolveAgentPack(profileJson, setup?.storeType ?? null);
 
   const key = waThreadKey(storeId, input.phoneE164);
-  const history = getWaThread(storeId, input.phoneE164);
+  const cached = getWaThread(storeId, input.phoneE164);
+  const history =
+    cached.length > 0
+      ? cached
+      : storeId === input.storeId
+        ? homeHistory
+        : await loadWaThreadFromLog(prisma, storeId, input.phoneE164);
   const result = await answerAiChatQuestion(prisma, storeId, store.storeName, text, {
     env: input.env,
     classify: input.classify,

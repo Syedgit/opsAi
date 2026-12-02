@@ -32,7 +32,7 @@ export type StoreAgentsConfig = {
   enabled: Record<StoreAgentId, boolean>;
   autonomy: AgentAutonomy;
   /**
-   * Store-facing assistant name (WhatsApp / onboarding) — like Zenzap naming Munja.
+   * Store-facing assistant name (WhatsApp / onboarding).
    * Defaults to opsAi when unset.
    */
   leadName: string;

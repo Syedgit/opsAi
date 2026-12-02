@@ -1,0 +1,141 @@
+import {
+  buildAgentSystem,
+  collectAllowedCents,
+  inventedAmounts,
+  runAgentLoop,
+  trimFillerCloser,
+  type AgentChatClient,
+} from '../agentLoop';
+import { agentToolDefs } from '../agentTools';
+
+type Reply = { content: string | null; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> };
+
+function fakeClient(replies: Reply[]) {
+  const calls: Array<{ messages: unknown[]; tool_choice: string }> = [];
+  const client: AgentChatClient = {
+    chat: {
+      completions: {
+        create: async (body) => {
+          calls.push({ messages: [...body.messages], tool_choice: body.tool_choice });
+          const message = replies.shift() ?? { content: 'done' };
+          return { choices: [{ message }] };
+        },
+      },
+    },
+  };
+  return { client, calls };
+}
+
+const call = (name: string, args: Record<string, unknown>, id = 'c1') => ({
+  id,
+  type: 'function' as const,
+  function: { name, arguments: JSON.stringify(args) },
+});
+
+const env = { OPENAI_AGENT_MODEL: 'test-model' } as NodeJS.ProcessEnv;
+const now = new Date('2026-12-01T23:38:00Z'); // 6:38 PM in New York
+
+describe('buildAgentSystem', () => {
+  it('gives the model the store-local today, yesterday and last month', () => {
+    const text = buildAgentSystem({ storeName: 'Rockaway', timeZone: 'America/New_York', now, channel: 'web' });
+    expect(text).toContain('Today is Tuesday 2026-12-01');
+    expect(text).toContain('Yesterday was 2026-11-30');
+    expect(text).toContain('Last month: 2026-11-01 to 2026-11-30');
+  });
+});
+
+describe('amount guard', () => {
+  it('accepts amounts the tools returned, including rounded whole dollars', () => {
+    const allowed = collectAllowedCents({ totals: { sales: 3924.4, buying: 181.44 }, note: 'paid $50.00' });
+    expect(inventedAmounts('Sales $3,924.40, buying $181.44, paid $50.00, about $3,924', allowed)).toEqual([]);
+  });
+
+  it('flags amounts no tool returned', () => {
+    const allowed = collectAllowedCents({ sales: 100 });
+    expect(inventedAmounts('Profit was $5,000.00', allowed)).toEqual(['$5,000.00']);
+  });
+});
+
+describe('trimFillerCloser', () => {
+  it('drops a trailing "let me know" sentence but keeps the answer', () => {
+    expect(
+      trimFillerCloser('No confirmed close for November 30. The last close was November 21. If you need more, let me know.')
+    ).toBe('No confirmed close for November 30. The last close was November 21.');
+    expect(trimFillerCloser('Card on 11/21 was $130.')).toBe('Card on 11/21 was $130.');
+  });
+});
+
+describe('runAgentLoop', () => {
+  const base = {
+    history: [],
+    storeName: 'Rockaway',
+    timeZone: 'America/New_York',
+    channel: 'web' as const,
+    tools: agentToolDefs({ booksEnrolled: true, channel: 'web' }),
+    now,
+    env,
+  };
+
+  it('calls tools, reads the results, then answers', async () => {
+    const { client, calls } = fakeClient([
+      { content: null, tool_calls: [call('get_sales_report', { from: '2026-11-01', to: '2026-11-30' })] },
+      { content: 'November sales were $3,924.40.' },
+    ]);
+    const seen: Array<[string, Record<string, unknown>]> = [];
+    const result = await runAgentLoop({
+      ...base,
+      question: 'since November closed can we look at financials',
+      client,
+      execute: async (name, args) => {
+        seen.push([name, args]);
+        return { data: { totals: { sales: 3924.4 } }, lastAsk: { toolId: 'standing_report', slots: { period: 'custom', from: '2026-11-01', to: '2026-11-30' } } };
+      },
+    });
+    expect(seen).toEqual([['get_sales_report', { from: '2026-11-01', to: '2026-11-30' }]]);
+    expect(result).toEqual({
+      kind: 'answer',
+      answer: 'November sales were $3,924.40.',
+      toolsUsed: ['get_sales_report'],
+      lastAsk: { toolId: 'standing_report', slots: { period: 'custom', from: '2026-11-01', to: '2026-11-30' } },
+    });
+    // Second model call sees the tool result.
+    expect(JSON.stringify(calls[1].messages)).toContain('3924.4');
+  });
+
+  it('asks for one rewrite when an amount is invented, then gives up', async () => {
+    const { client, calls } = fakeClient([
+      { content: 'Profit was $9,999.00.' },
+      { content: 'Profit was $9,999.00 again.' },
+    ]);
+    const result = await runAgentLoop({ ...base, question: 'profit?', client, execute: async () => ({ data: {} }) });
+    expect(result).toBeNull();
+    expect(JSON.stringify(calls[1].messages)).toContain('not in any tool result');
+  });
+
+  it('skips WhatsApp data entries', async () => {
+    const { client } = fakeClient([{ content: null, tool_calls: [call('not_a_question', {})] }]);
+    const result = await runAgentLoop({
+      ...base,
+      channel: 'whatsapp',
+      tools: agentToolDefs({ booksEnrolled: true, channel: 'whatsapp' }),
+      question: 'Sales 1200 cash 500',
+      client,
+      execute: async () => ({ data: { ok: true }, skip: true }),
+    });
+    expect(result).toEqual({ kind: 'skip' });
+  });
+
+  it('returns null without a model so the fixed router can answer', async () => {
+    const result = await runAgentLoop({ ...base, question: 'hi', env: {} as NodeJS.ProcessEnv, execute: async () => ({ data: {} }) });
+    expect(result).toBeNull();
+  });
+});
+
+describe('agentToolDefs', () => {
+  it('hides Books data tools when Books is off but keeps connectors and today', () => {
+    const names = agentToolDefs({ booksEnrolled: false, channel: 'web' }).map((t) => t.function.name);
+    expect(names).not.toContain('get_sales_report');
+    expect(names).toContain('list_connectors');
+    expect(names).toContain('get_today_followups');
+  });
+});

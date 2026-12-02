@@ -1,0 +1,310 @@
+/**
+ * Tools the chat agent can call. Each one reads confirmed data through code — the model never
+ * touches the database — and returns compact JSON the model reasons over.
+ */
+
+import type { PrismaClient } from '@prisma/client';
+import { loadStoreReport, type StoreReport } from '../storeReport';
+import { addDaysLocal } from '../tasks/time';
+import { loadToolFacts, whoWorkedOnDate } from './tools/loaders';
+import { toolsForSupervisor, type CrewToolId, type ToolSlots } from './tools/catalog';
+import type { VerticalPack } from './packs';
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_RESULT_CHARS = 7000;
+
+export type AgentToolName =
+  | 'get_sales_report'
+  | 'get_invoices'
+  | 'get_open_invoices'
+  | 'get_staff_schedule'
+  | 'get_today_followups'
+  | 'list_connectors'
+  | 'list_gmail_rules'
+  | 'create_gmail_rule'
+  | 'not_a_question';
+
+export type AgentToolDef = {
+  type: 'function';
+  function: { name: AgentToolName; description: string; parameters: Record<string, unknown> };
+};
+
+/** Which catalog tool gates each agent tool (packs and Books enrollment still apply). */
+const GATE: Record<AgentToolName, CrewToolId | null> = {
+  get_sales_report: 'standing_report',
+  get_invoices: 'invoice_period_summary',
+  get_open_invoices: 'open_invoices',
+  get_staff_schedule: 'staff_schedule',
+  get_today_followups: 'ops_today',
+  list_connectors: 'list_connectors',
+  list_gmail_rules: 'list_gmail_rules',
+  create_gmail_rule: 'create_gmail_rule',
+  not_a_question: null,
+};
+
+const dateRange = {
+  from: { type: 'string', description: 'First day, YYYY-MM-DD (store local date).' },
+  to: { type: 'string', description: 'Last day, YYYY-MM-DD (inclusive). Same as from for a single day.' },
+};
+
+const DEFS: AgentToolDef[] = [
+  {
+    type: 'function',
+    function: {
+      name: 'get_sales_report',
+      description:
+        'Confirmed books for any date range up to 92 days: sales, cash, card, gas, buying (vendor invoices), till expenses, deposits, standing (sales − buying − expenses), per-day rows, days missing a close, and the most recent confirmed close. Use for one day (from = to), a week, a whole month (e.g. November = 11/01–11/30), month-end financials, or comparisons (call once per period).',
+      parameters: { type: 'object', properties: dateRange, required: ['from', 'to'], additionalProperties: false },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_invoices',
+      description:
+        'Vendor invoices dated in a range: count, billed, paid vs open dollars, top vendors, last paid invoice (vendor, amount, date, method). Optional vendor filter and status (all | paid | open).',
+      parameters: {
+        type: 'object',
+        properties: {
+          ...dateRange,
+          vendor: { type: 'string', description: 'Vendor name or part of it.' },
+          status: { type: 'string', enum: ['all', 'paid', 'open'] },
+        },
+        required: ['from', 'to'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_open_invoices',
+      description: 'Vendor bills still owed right now (remaining balance and due date), optionally for one vendor.',
+      parameters: {
+        type: 'object',
+        properties: { vendor: { type: 'string' } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_staff_schedule',
+      description:
+        'Who worked / is working from the confirmed shift schedule (hours only, never pay). Give a date for one day; omit it for this week.',
+      parameters: {
+        type: 'object',
+        properties: { date: { type: 'string', description: 'YYYY-MM-DD' } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_today_followups',
+      description:
+        'What needs attention now: open or overdue tasks, bills due soon, who is on today, a missing close for yesterday.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_connectors',
+      description: 'Which connectors are set up for this business (Gmail, WhatsApp group, task alerts) and what is missing.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_gmail_rules',
+      description: 'The Gmail alert rules: who it is from, what it contains, and where alerts go (DM, group, or both).',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_gmail_rule',
+      description:
+        'Add a Gmail alert rule. Needs a sender (address or domain) and/or words the email contains. Only call when the owner clearly asked to add one and gave at least one of them; otherwise ask first. Connecting Gmail itself happens in the app.',
+      parameters: {
+        type: 'object',
+        properties: {
+          from: { type: 'string', description: 'Sender address or domain.' },
+          contains: { type: 'string', description: 'Words the subject or body contains.' },
+          label: { type: 'string', description: 'Short name for the rule.' },
+          route: { type: 'string', enum: ['dm', 'group', 'both'], description: 'Where alerts go. Default dm.' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+];
+
+const NOT_A_QUESTION: AgentToolDef = {
+  type: 'function',
+  function: {
+    name: 'not_a_question',
+    description:
+      'The message is staff posting data (a close, invoice amounts, OK / FIX / CANCEL), not a question to you. Call this alone and write nothing else.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+  },
+};
+
+export function agentToolDefs(opts: {
+  booksEnrolled: boolean;
+  pack?: VerticalPack | null;
+  channel: 'web' | 'whatsapp';
+}): AgentToolDef[] {
+  const allowed = new Set(toolsForSupervisor({ booksEnrolled: opts.booksEnrolled, pack: opts.pack }).map((t) => t.id));
+  allowed.add('ops_today');
+  const defs = DEFS.filter((d) => {
+    const gate = GATE[d.function.name];
+    return gate === null || allowed.has(gate);
+  });
+  return opts.channel === 'whatsapp' ? [...defs, NOT_A_QUESTION] : defs;
+}
+
+function str(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function isoArg(value: unknown): string | null {
+  const s = str(value);
+  return s && ISO.test(s) ? s : null;
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** Most recent day with a confirmed close, looking back up to ~3 months from `to`. */
+async function lastCloseOnOrBefore(prisma: PrismaClient, storeId: string, report: StoreReport): Promise<string | null> {
+  const inRange = report.days.filter((d) => d.closes > 0).map((d) => d.day).sort();
+  if (inRange.length) return inRange[inRange.length - 1];
+  const back = await loadStoreReport(prisma, storeId, {
+    period: 'custom',
+    from: addDaysLocal(report.from, -90),
+    to: addDaysLocal(report.from, -1),
+  });
+  if ('error' in back) return null;
+  const earlier = back.days.filter((d) => d.closes > 0).map((d) => d.day).sort();
+  return earlier.length ? earlier[earlier.length - 1] : null;
+}
+
+async function salesReport(prisma: PrismaClient, storeId: string, args: Record<string, unknown>) {
+  const from = isoArg(args.from);
+  const to = isoArg(args.to) ?? from;
+  if (!from || !to) return { error: 'from and to must be YYYY-MM-DD' };
+  const report = await loadStoreReport(prisma, storeId, { period: 'custom', from, to });
+  if ('error' in report) return { error: report.error };
+  const withClose = report.days.filter((d) => d.closes > 0);
+  const missing = report.days.filter((d) => d.closes === 0).map((d) => d.day);
+  return {
+    store: report.storeName,
+    from: report.from,
+    to: report.to,
+    daysInRange: report.days.length,
+    totals: report.totals,
+    days: withClose.slice(-31).map((d) => ({
+      day: d.day,
+      sales: d.sales,
+      cash: d.cash,
+      card: d.card,
+      gas: d.fuel,
+      buying: d.buying,
+      expenses: d.expenses,
+      deposits: d.deposits,
+    })),
+    daysMissingClose: missing.length > 31 ? { count: missing.length, first: missing[0], last: missing[missing.length - 1] } : missing,
+    lastConfirmedClose: await lastCloseOnOrBefore(prisma, storeId, report),
+    topVendors: report.vendors.slice(0, 5).map((v) => ({ vendor: v.vendor, amount: round2(v.amount), invoices: v.count })),
+    note: report.note,
+  };
+}
+
+export type ToolRunResult = {
+  /** JSON-able data handed back to the model. */
+  data: unknown;
+  /** Catalog id + slots, so a later short follow-up can reuse it on the legacy path. */
+  lastAsk?: { toolId: CrewToolId; slots: ToolSlots } | null;
+  skip?: boolean;
+};
+
+export type AgentToolExecutor = (name: string, args: Record<string, unknown>) => Promise<ToolRunResult>;
+
+export function createToolExecutor(
+  prisma: PrismaClient,
+  store: { storeId: string; storeName: string },
+  question: string
+): AgentToolExecutor {
+  const { storeId, storeName } = store;
+  const facts = async (toolId: CrewToolId, slots: ToolSlots = {}) => {
+    const loaded = await loadToolFacts(prisma, storeId, storeName, question, toolId, slots);
+    if ('kind' in loaded) return loaded.kind === 'clarify' ? { note: loaded.message } : {};
+    return loaded.facts;
+  };
+
+  return async (name, args) => {
+    switch (name as AgentToolName) {
+      case 'get_sales_report': {
+        const from = isoArg(args.from);
+        const to = isoArg(args.to) ?? from;
+        return {
+          data: await salesReport(prisma, storeId, args),
+          lastAsk: from && to ? { toolId: 'standing_report', slots: { period: 'custom', from, to } } : null,
+        };
+      }
+      case 'get_invoices': {
+        const from = isoArg(args.from);
+        const to = isoArg(args.to) ?? from;
+        if (!from || !to) return { data: { error: 'from and to must be YYYY-MM-DD' } };
+        const status = args.status === 'paid' || args.status === 'open' ? args.status : 'all';
+        const slots: ToolSlots = { period: 'custom', from, to, vendor: str(args.vendor), status };
+        return { data: await facts('invoice_period_summary', slots), lastAsk: { toolId: 'invoice_period_summary', slots } };
+      }
+      case 'get_open_invoices': {
+        const slots: ToolSlots = { vendor: str(args.vendor) };
+        return { data: await facts('open_invoices', slots), lastAsk: { toolId: 'open_invoices', slots } };
+      }
+      case 'get_staff_schedule': {
+        const date = isoArg(args.date);
+        if (date) {
+          const worked = await whoWorkedOnDate(prisma, storeId, date);
+          return { data: { store: storeName, date, ...worked } };
+        }
+        return { data: await facts('staff_schedule') };
+      }
+      case 'get_today_followups':
+        return { data: await facts('ops_today') };
+      case 'list_connectors':
+        return { data: await facts('list_connectors') };
+      case 'list_gmail_rules':
+        return { data: await facts('list_gmail_rules') };
+      case 'create_gmail_rule': {
+        const route = args.route === 'group' || args.route === 'both' ? args.route : 'dm';
+        return {
+          data: await facts('create_gmail_rule', {
+            ruleFrom: str(args.from),
+            ruleContains: str(args.contains),
+            ruleLabel: str(args.label),
+            route,
+          }),
+        };
+      }
+      case 'not_a_question':
+        return { data: { ok: true }, skip: true };
+      default:
+        return { data: { error: `Unknown tool ${name}` } };
+    }
+  };
+}
+
+export function serializeToolResult(data: unknown): string {
+  const text = JSON.stringify(data ?? null);
+  return text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}…(truncated)` : text;
+}
