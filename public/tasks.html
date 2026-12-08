@@ -20,10 +20,10 @@
     <link rel="apple-touch-startup-image" href="/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
-    <link rel="stylesheet" href="/app-shell.css?v=6">
-    <link rel="stylesheet" href="/app-ui.css?v=2">
-    <script src="/app-shell.js?v=6"></script>
-    <title>opsAi · Tasks &amp; alerts</title>
+    <link rel="stylesheet" href="/app-shell.css?v=12">
+    <link rel="stylesheet" href="/app-ui.css?v=4">
+    <script src="/app-shell.js?v=12"></script>
+    <title>opsAi · Settings</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         /* Tokens from /app-ui.css */
@@ -172,15 +172,15 @@
 <body>
     <div id="appSplash" aria-hidden="true"><img src="/icon-192.png" alt=""><span>opsAi</span></div>
 <header>
-    <h1>Tasks &amp; alerts</h1>
+    <h1>Settings</h1>
     <select id="storeSelect" aria-label="Business"></select>
     <button type="button" class="small desk-only" id="logoutBtn">Log out</button>
 </header>
 <main>
     <div id="notice"></div>
-    <div class="tabs">
-        <div class="tab" data-view="inspection">Inspection</div>
-        <div class="tab active" data-view="setup">Setup</div>
+    <div class="tabs" style="display:none;">
+        <div class="tab" data-view="inspection" style="display:none;">Inspection</div>
+        <div class="tab active" data-view="setup">Settings</div>
     </div>
     <div id="content"><div class="empty">Loading…</div></div>
 </main>
@@ -990,6 +990,30 @@
             '<button class="danger" data-deactivate-store>Remove business</button></div>';
     }
 
+    function prioritiesCard() {
+        if (!board.canEdit) return '';
+        if (!board.setup) {
+            return '<div class="card"><h2>Priorities</h2><p class="muted card-help">Set the business type first. The switches follow that.</p></div>';
+        }
+        const p = board.setup.priorities || {};
+        const seven = board.setup.storeType === 'seven_eleven';
+        const rows = [
+            ['finances', 'Daily finances', 'Closes, invoices, and paid outs on the home screen.'],
+            ['emailAlerts', 'Email alerts', 'Gmail rules that text this business when a bill or appointment arrives.'],
+            ['schedules', 'Schedules', 'Shifts and reminders for the people who work here.'],
+        ];
+        if (seven) rows.unshift(['inspection', 'Inspection', '7-Eleven checks and the inspector report.']);
+        const body = rows.map(function (row) {
+            const on = p[row[0]] !== false;
+            return '<label style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--border,#e5e5e5);cursor:pointer;">' +
+                '<span><strong>' + row[1] + '</strong><div class="muted" style="font-size:13px;margin-top:2px;">' + row[2] + '</div></span>' +
+                '<input type="checkbox" data-priority="' + row[0] + '"' + (on ? ' checked' : '') + ' style="width:18px;height:18px;margin-top:2px;">' +
+                '</label>';
+        }).join('');
+        return '<div class="card"><h2 style="margin-bottom:4px;">Priorities</h2>' +
+            '<p class="muted card-help">Choose what this business uses. You can change this anytime.</p>' + body + '</div>';
+    }
+
     function setupCard() {
         const link = '/onboarding?setup=' + encodeURIComponent(storeId);
         if (!board.setup) {
@@ -1111,7 +1135,7 @@
             '<div class="tool-actions">' + actionsHtml + '</div></div></div>';
     }
 
-    function channelsCard() {
+    function channelsCard(only) {
         const ch = board.channels || {};
         const email = ch.emailDigest || {};
         const slack = ch.slack || {};
@@ -1128,63 +1152,7 @@
         catalog.forEach(function (t) { byId[t.id] = t; });
         const def = function (id, fallback) { return byId[id] || fallback; };
 
-        let html = '<div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border,#e0e0e0);">';
-        html += '<h2 style="font-size:16px;margin:0 0 6px;">Tools</h2>';
-        html += '<p class="muted" style="margin-bottom:10px;">Connect each tool here. Status shows what is live for this business.</p>';
-        html += '<div class="tool-setup-list">';
-
-        // WhatsApp
-        (function () {
-            const t = def('whatsapp', { icon: '/integrations/whatsapp.svg', name: 'WhatsApp', blurb: 'Field closes, invoices, and OK/FIX from the floor.' });
-            const n = team.whatsapp.length;
-            const status = n
-                ? '<span class="tool-status">Connected · ' + n + ' people</span>'
-                : '<span class="tool-status warn">Needs people</span>';
-            const actions = '<button type="button" class="small" data-admin-panel="admin-people">Manage WhatsApp people</button>';
-            html += toolRow(t.icon, t.name, status, t.blurb, actions);
-        })();
-
-        // Google Sheets
-        (function () {
-            const t = def('googleSheets', { icon: '/integrations/google-sheets.svg', name: 'Google Sheets', blurb: 'Mirror confirmed entries into a spreadsheet you already use.' });
-            let status = gs.connected
-                ? '<span class="tool-status">Connected</span>'
-                : '<span class="tool-status off">Not connected</span>';
-            let actions = '';
-            if (!gs.credentialsReady) {
-                actions += '<p class="muted" style="font-size:12px;margin:0 0 8px;">opsAi Sheets is not set up on the server yet. Ask the host to add Sheets credentials.</p>';
-            } else if (gs.connected) {
-                actions += '<p style="margin:0 0 8px;font-size:13px;">Linked · id <code>' + esc(gs.sheetId || '') + '</code></p>';
-                if (gs.shareWith) {
-                    actions += '<p class="muted" style="font-size:12px;margin:0 0 8px;">Keep this address as <strong>Editor</strong> on the sheet: ' +
-                        '<code id="sheetsShareEmail">' + esc(gs.shareWith) + '</code> ' +
-                        '<button type="button" class="small" id="copySheetsEmail">Copy</button></p>';
-                }
-                actions += '<button type="button" class="small danger" id="clearGoogleSheet">Disconnect</button>';
-            } else {
-                // Dynamic robot email from server env (GOOGLE_SHEETS_CLIENT_EMAIL).
-                if (gs.shareWith) {
-                    actions += '<div style="margin:0 0 12px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border,#e0e0e0);border-radius:8px;">';
-                    actions += '<p style="margin:0 0 6px;font-size:13px;font-weight:650;">1 · Invite opsAi as Editor</p>';
-                    actions += '<ol style="margin:0 0 8px;padding-left:18px;font-size:12px;color:var(--light);line-height:1.45;">' +
-                        '<li>Open your Google Sheet → <strong>Share</strong></li>' +
-                        '<li>Paste this address → role <strong>Editor</strong> (uncheck Notify)</li>' +
-                        '<li>Then paste the sheet link in step 2</li></ol>';
-                    actions += '<p style="margin:0;font-size:12px;word-break:break-all;"><code id="sheetsShareEmail">' + esc(gs.shareWith) + '</code> ' +
-                        '<button type="button" class="small" id="copySheetsEmail">Copy email</button></p>';
-                    actions += '</div>';
-                }
-                actions += '<p style="margin:0 0 6px;font-size:13px;font-weight:650;">2 · Paste sheet link</p>';
-                actions += '<form id="googleSheetForm" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;">' +
-                    '<div style="flex:1;min-width:200px;"><label style="font-size:12px;">Sheet link</label>' +
-                    '<input type="text" name="sheet" required placeholder="https://docs.google.com/spreadsheets/d/…" maxlength="500" style="width:100%;margin-top:4px;padding:8px;"></div>' +
-                    '<button type="submit" class="primary">Connect sheet</button></form>';
-            }
-            html += toolRow(t.icon, t.name, status, t.blurb, actions);
-        })();
-
-        // Gmail
-        (function () {
+        function gmailRow() {
             const t = def('gmail', { icon: '/integrations/gmail.svg', name: 'Gmail', blurb: 'This business’s inbox only. Read-only scan; WhatsApp DM and/or store group when a rule matches. You can also set rules in Chat.' });
             const rules = Array.isArray(gm.rules) ? gm.rules : [];
             const builtins = Array.isArray(gm.builtinRules) ? gm.builtinRules : [];
@@ -1242,8 +1210,72 @@
             } else {
                 actions += '<p class="muted" style="font-size:12px;margin:0;">Owner connects Gmail.</p>';
             }
+            return toolRow(t.icon, t.name, status, t.blurb, actions);
+        }
+
+        if (only === 'gmail') {
+            return '<h2 style="font-size:22px;margin:0 0 6px;letter-spacing:-0.02em;">Email alerts</h2>' +
+                '<p class="muted" style="margin:0 0 14px;">Gmail for this inbox. A rule watches one address or a phrase, then texts WhatsApp.</p>' +
+                '<div class="tool-setup-list">' + gmailRow() + '</div>';
+        }
+
+        let html = '<div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border,#e0e0e0);">';
+        html += '<h2 style="font-size:16px;margin:0 0 6px;">Tools</h2>';
+        html += '<p class="muted" style="margin-bottom:10px;">Connect each tool here. Status shows what is live for this business.</p>';
+        html += '<div class="tool-setup-list">';
+
+        // WhatsApp
+        (function () {
+            const t = def('whatsapp', { icon: '/integrations/whatsapp.svg', name: 'WhatsApp', blurb: 'Field closes, invoices, and OK/FIX from the floor.' });
+            const n = team.whatsapp.length;
+            const status = n
+                ? '<span class="tool-status">Connected · ' + n + ' people</span>'
+                : '<span class="tool-status warn">Needs people</span>';
+            const actions = '<button type="button" class="small" data-admin-panel="admin-people">Manage WhatsApp people</button>';
             html += toolRow(t.icon, t.name, status, t.blurb, actions);
         })();
+
+        // Google Sheets
+        (function () {
+            const t = def('googleSheets', { icon: '/integrations/google-sheets.svg', name: 'Google Sheets', blurb: 'Mirror confirmed entries into a spreadsheet you already use.' });
+            let status = gs.connected
+                ? '<span class="tool-status">Connected</span>'
+                : '<span class="tool-status off">Not connected</span>';
+            let actions = '';
+            if (!gs.credentialsReady) {
+                actions += '<p class="muted" style="font-size:12px;margin:0 0 8px;">opsAi Sheets is not set up on the server yet. Ask the host to add Sheets credentials.</p>';
+            } else if (gs.connected) {
+                actions += '<p style="margin:0 0 8px;font-size:13px;">Linked · id <code>' + esc(gs.sheetId || '') + '</code></p>';
+                if (gs.shareWith) {
+                    actions += '<p class="muted" style="font-size:12px;margin:0 0 8px;">Keep this address as <strong>Editor</strong> on the sheet: ' +
+                        '<code id="sheetsShareEmail">' + esc(gs.shareWith) + '</code> ' +
+                        '<button type="button" class="small" id="copySheetsEmail">Copy</button></p>';
+                }
+                actions += '<button type="button" class="small danger" id="clearGoogleSheet">Disconnect</button>';
+            } else {
+                // Dynamic robot email from server env (GOOGLE_SHEETS_CLIENT_EMAIL).
+                if (gs.shareWith) {
+                    actions += '<div style="margin:0 0 12px;padding:10px 12px;background:#f8fafc;border:1px solid var(--border,#e0e0e0);border-radius:8px;">';
+                    actions += '<p style="margin:0 0 6px;font-size:13px;font-weight:650;">1 · Invite opsAi as Editor</p>';
+                    actions += '<ol style="margin:0 0 8px;padding-left:18px;font-size:12px;color:var(--light);line-height:1.45;">' +
+                        '<li>Open your Google Sheet → <strong>Share</strong></li>' +
+                        '<li>Paste this address → role <strong>Editor</strong> (uncheck Notify)</li>' +
+                        '<li>Then paste the sheet link in step 2</li></ol>';
+                    actions += '<p style="margin:0;font-size:12px;word-break:break-all;"><code id="sheetsShareEmail">' + esc(gs.shareWith) + '</code> ' +
+                        '<button type="button" class="small" id="copySheetsEmail">Copy email</button></p>';
+                    actions += '</div>';
+                }
+                actions += '<p style="margin:0 0 6px;font-size:13px;font-weight:650;">2 · Paste sheet link</p>';
+                actions += '<form id="googleSheetForm" style="display:flex;flex-wrap:wrap;gap:8px;align-items:end;">' +
+                    '<div style="flex:1;min-width:200px;"><label style="font-size:12px;">Sheet link</label>' +
+                    '<input type="text" name="sheet" required placeholder="https://docs.google.com/spreadsheets/d/…" maxlength="500" style="width:100%;margin-top:4px;padding:8px;"></div>' +
+                    '<button type="submit" class="primary">Connect sheet</button></form>';
+            }
+            html += toolRow(t.icon, t.name, status, t.blurb, actions);
+        })();
+
+        html += gmailRow();
+
 
         // Slack
         (function () {
@@ -1463,6 +1495,9 @@
     }
 
     function renderSetup() {
+        if (pageParams.get('focus') === 'gmail') {
+            return '<div class="card">' + (channelsCard('gmail') || '<p class="muted">Owners and managers set email alerts.</p>') + '</div>';
+        }
         const team = peopleTeam();
         const vendorCount = ((board.vendors && board.vendors.length) ? board.vendors : (board.canEdit ? SUGGESTED_VENDORS : [])).filter(function (v) { return v.name; }).length;
         const groups = {};
@@ -1497,8 +1532,8 @@
             (waCard || dashCard) ? { id: 'admin-people', label: 'People', count: team.whatsapp.length + team.dashboard.length } : null,
             { id: 'admin-store', label: 'Business' },
             (vendorCard || sampleCard) ? { id: 'admin-vendors', label: 'Vendors', count: vendorCount || null } : null,
-            { id: 'admin-tasks', label: 'Tasks', count: board.templates.length },
-            board.canEdit ? { id: 'admin-shifts', label: 'Shift schedule' } : null,
+            { id: 'admin-tasks', label: 'Reminders', count: board.templates.length },
+            board.canEdit && schedulesOn() ? { id: 'admin-shifts', label: 'Shift schedule' } : null,
         ].filter(Boolean);
 
         const allowed = {};
@@ -1511,6 +1546,7 @@
 
         let html = '';
         if (!board.canEdit) html += '<div class="notice err">Only owners and managers can change settings.</div>';
+        html += prioritiesCard();
         html += adminNav(navItems, adminPanel);
 
         if (crewCard) {
@@ -1592,7 +1628,7 @@
         }
         html += adminSection(
             'admin-tasks',
-            'Tasks',
+            'Reminders',
             'Reminders for ' + esc(board.storeName) + '. Team replies on WhatsApp with the task number and proof.',
             tasksBody,
             adminPanel
@@ -1606,16 +1642,35 @@
     }
 
     // The inspection score and the 7Clean list are the 7-Eleven inspection: other stores get simple everyday tasks.
-    function isSevenEleven() { return !board.setup || board.setup.storeType === 'seven_eleven'; }
+    function isSevenEleven() { return !!(board.setup && board.setup.storeType === 'seven_eleven'); }
+
+    function schedulesOn() {
+        const p = board.setup && board.setup.priorities;
+        if (p && p.schedules === false) return false;
+        if (board.modules && board.modules.schedules === false) return false;
+        return true;
+    }
+
+    function inspectionOn() {
+        if (!isSevenEleven()) return false;
+        const p = board.setup && board.setup.priorities;
+        if (p && p.inspection === false) return false;
+        if (board.modules && board.modules.inspection === false) return false;
+        return true;
+    }
 
     function render() {
         if (view === 'today') view = 'setup';
-        if (view === 'inspection' && !isSevenEleven()) view = 'setup';
+        if (view === 'inspection' && !inspectionOn()) view = 'setup';
+        const focusGmail = pageParams.get('focus') === 'gmail';
         document.querySelectorAll('.tab').forEach(function (t) {
-            if (t.dataset.view === 'inspection') t.style.display = isSevenEleven() ? '' : 'none';
+            if (t.dataset.view === 'inspection') t.style.display = inspectionOn() ? '' : 'none';
         });
         const tabsEl = document.querySelector('.tabs');
-        if (tabsEl) tabsEl.style.display = isSevenEleven() ? '' : 'none';
+        if (tabsEl) tabsEl.style.display = (!focusGmail && inspectionOn()) ? '' : 'none';
+        const heading = document.querySelector('header h1');
+        if (heading) heading.textContent = focusGmail ? 'Email alerts' : (view === 'inspection' ? 'Inspection' : 'Settings');
+        document.title = 'opsAi · ' + (heading ? heading.textContent : 'Settings');
         document.body.classList.toggle('admin-page', view === 'setup');
         const content = document.getElementById('content');
         content.className = view === 'setup' ? 'admin-view' : '';
@@ -1701,7 +1756,24 @@
 
     document.addEventListener('change', async function (e) {
         const el = e.target;
-        if (!el || !el.hasAttribute || !el.hasAttribute('data-task-alerts')) return;
+        if (!el || !el.hasAttribute) return;
+        if (el.hasAttribute('data-priority')) {
+            if (!board.setup || !board.setup.priorities) return;
+            const priorities = {
+                inspection: !!board.setup.priorities.inspection,
+                finances: !!board.setup.priorities.finances,
+                emailAlerts: !!board.setup.priorities.emailAlerts,
+                schedules: !!board.setup.priorities.schedules,
+            };
+            priorities[el.getAttribute('data-priority')] = el.checked;
+            el.disabled = true;
+            const saved = await act({ action: 'set_priorities', priorities }, 'Priorities saved.');
+            el.disabled = false;
+            if (saved) load();
+            else el.checked = !el.checked;
+            return;
+        }
+        if (!el.hasAttribute('data-task-alerts')) return;
         const on = el.checked;
         el.disabled = true;
         const ok = await act({ action: 'set_channels', taskAlertsEnabled: on }, on ? 'WhatsApp alerts on for this business.' : 'WhatsApp alerts off for this business.');
@@ -1954,7 +2026,7 @@
                 danger: true,
             }))) return;
             if (await act({ action: 'deactivate_store' }, 'Business removed from the dashboard.')) {
-                location.href = '/dashboard';
+                location.href = '/crew';
             }
             return;
         }

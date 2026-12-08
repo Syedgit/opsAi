@@ -548,9 +548,9 @@ export function presetsForStore(kind: StoreKind | null): TaskPreset[] {
   return TASK_PRESETS.filter((p) => (kind === 'seven_eleven' || p.source === 'suggested') && (!p.stores || p.stores.includes(kind)));
 }
 
-/** The inspection score and the inspector-report import are for 7-Eleven stores. A store not set up yet keeps them. */
+/** The inspection score and the inspector-report import are only for a store set up as 7-Eleven. */
 export function inspectionApplies(kind: StoreKind | null): boolean {
-  return kind === null || kind === 'seven_eleven';
+  return kind === 'seven_eleven';
 }
 
 export function getPreset(id: string): TaskPreset | undefined {

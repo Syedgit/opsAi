@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { planFixEntry } from '../changeTools';
+import { planFixEntry, planRecordExpense } from '../changeTools';
 import { createToolExecutor, saysYes } from '../agentTools';
 import { looksLikeAiChatQuestion } from '../../aiChatAsk';
 
@@ -116,6 +116,48 @@ describe('confirm gate', () => {
   });
 });
 
+describe('planRecordExpense', () => {
+  it('previews rent onto expenses and writes a confirmed expense only on apply', async () => {
+    const create = jest.fn(async ({ data }: { data: { actionId?: string } }) => ({ actionId: 'exp1', ...data }));
+    const prisma = { pendingActions: { create } } as unknown as PrismaClient;
+    const plan = await planRecordExpense(prisma, store, {
+      category: 'rent',
+      amount: 2500,
+      description: 'December rent',
+      date: '2026-12-01',
+    });
+    if ('error' in plan) throw new Error(plan.error);
+    expect(plan.preview).toMatchObject({ table: 'expenses', category: 'Rent', amount: 2500, date: '2026-12-01' });
+    expect(create).not.toHaveBeenCalled();
+    const saved = await plan.apply();
+    expect(saved).toMatchObject({ saved: true, table: 'expenses', entry_id: 'exp1' });
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        type: 'PAID_OUT',
+        status: 'CONFIRMED',
+        storeId: 'S1',
+        payloadJson: expect.objectContaining({
+          _kind: 'expense',
+          category: 'Rent',
+          amount: 2500,
+          report_date: '2026-12-01',
+          description: 'December rent',
+        }),
+      }),
+      select: { actionId: true },
+    });
+  });
+
+  it('accepts any named cost and still requires an amount', async () => {
+    const prisma = { pendingActions: { create: jest.fn() } } as unknown as PrismaClient;
+    const electric = await planRecordExpense(prisma, store, { category: 'electric bill', amount: 300 });
+    if ('error' in electric) throw new Error(electric.error);
+    expect(electric.preview).toMatchObject({ category: 'Electric Bill', amount: 300 });
+    expect(await planRecordExpense(prisma, store, { category: 'rent', amount: 0 })).toHaveProperty('error');
+    expect(await planRecordExpense(prisma, store, { amount: 40 })).toHaveProperty('error');
+  });
+});
+
 describe('yes detection and WhatsApp routing', () => {
   it.each(['yes', 'Yes please', 'ok', 'go ahead', 'confirm'])('"%s" approves', (t) => expect(saysYes(t)).toBe(true));
   it.each(['no', 'wait', 'make it 800 instead'])('"%s" does not', (t) => expect(saysYes(t)).toBe(false));
@@ -127,6 +169,7 @@ describe('yes detection and WhatsApp routing', () => {
     'make sam a manager',
     'remove maria from whatsapp',
     'clear the restroom task',
+    'record rent of $2500',
   ])('"%s" reaches the agent', (t) => expect(looksLikeAiChatQuestion(t)).toBe(true));
 
   it.each(['FIX paid 500', 'cash 500 card 1200', 'paid out 40 ice'])('"%s" stays on the entry path', (t) =>

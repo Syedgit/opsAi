@@ -49,13 +49,13 @@ export function verifyWhatsAppLogin(token: string): WhatsAppLogin | null {
 }
 
 export function dashboardLoginUrl(token: string, storeId: string): string {
-  const next = `/dashboard?storeId=${encodeURIComponent(storeId)}`;
+  const next = `/crew?storeId=${encodeURIComponent(storeId)}`;
   return `${publicAppUrl()}/login?wa=${encodeURIComponent(token)}&next=${encodeURIComponent(next)}`;
 }
 
 export function privateDashboardChatText(storeName: string, url: string): string {
   return (
-    `📊 ${storeName} dashboard — tap to open (no password). Private to you, expires in ${WA_LOGIN_MINUTES} minutes.\n${url}`
+    `📊 ${storeName} — tap to open chat (no password). Private to you, expires in ${WA_LOGIN_MINUTES} minutes.\n${url}`
   );
 }
 
@@ -65,7 +65,7 @@ export function groupDashboardHint(): string {
 
 export function computerDashboardHint(storeName: string): string {
   const name = storeName.trim() || 'this store';
-  return `Want this in the browser? Open ${name} on the dashboard on your computer — Daily Sales. A phone tap-link is not sent while the app is only on this computer.`;
+  return `Want this in the browser? Open ${name} in chat on your computer. A phone tap-link is not sent while the app is only on this computer.`;
 }
 
 function normName(value: string | null | undefined): string {

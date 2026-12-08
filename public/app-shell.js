@@ -217,8 +217,6 @@
   function pathTab() {
     var p = location.pathname.replace(/\/$/, '') || '/';
     if (p === '/crew' || p === '/chat') return 'chat';
-    // Chat setup lives under More — don't treat it as a second "Agents" destination.
-    if (p === '/tasks' && /panel=admin-crew/.test(location.search)) return 'more';
     if (p === '/tasks') return 'tasks';
     if (p === '/dashboard') return 'reports';
     if (p === '/billing') return 'billing';
@@ -226,47 +224,126 @@
     return '';
   }
 
-  function usesDeskRail() {
+  function featureId() {
     var p = location.pathname.replace(/\/$/, '') || '/';
-    return p === '/crew' || p === '/chat' || p === '/tasks' || p === '/more' || p === '/billing';
+    var q;
+    try { q = new URLSearchParams(location.search); } catch (e) { q = new URLSearchParams(); }
+    if (p === '/crew' || p === '/chat') return 'chat';
+    if (p === '/billing') return 'plan';
+    if (p === '/more' || p === '/pricing') return 'more';
+    if (p === '/dashboard') {
+      var page = q.get('page') || '';
+      if (page === 'invoices') return 'invoices';
+      if (page === 'expenses') return 'expenses';
+      if (page === 'sales') return 'closes';
+      if (page === 'paidouts' || page === 'expenses') return 'invoices';
+      if (page === 'summary') return 'reports';
+      return 'reports';
+    }
+    if (p === '/tasks') {
+      if (q.get('view') === 'inspection') return 'inspection';
+      if (q.get('focus') === 'gmail') return 'email';
+      return 'settings';
+    }
+    return '';
+  }
+
+  function withParams(path, extra) {
+    var params = new URLSearchParams();
+    try {
+      var id = new URLSearchParams(location.search).get('storeId');
+      if (id) params.set('storeId', id);
+    } catch (e) {}
+    if (extra) {
+      Object.keys(extra).forEach(function (key) {
+        if (extra[key]) params.set(key, extra[key]);
+      });
+    }
+    var s = params.toString();
+    return path + (s ? '?' + s : '');
   }
 
   function mountDeskRail() {
-    if (mode !== 'app' || isPhone() || !usesDeskRail()) return;
+    if (mode !== 'app') return;
+    var current = featureId();
+    if (!current) return;
+    // The books screen already has its own sidebar on a wide window.
+    if (current === 'closes' || current === 'invoices' || current === 'expenses' || current === 'paidouts' || current === 'reports') {
+      if (!isPhone()) return;
+    }
     if (document.getElementById('opsaiRail')) return;
     root.classList.add('opsai-desk-rail');
-    var q = storeQuery();
-    var tab = pathTab();
     var rail = document.createElement('nav');
     rail.id = 'opsaiRail';
-    rail.setAttribute('aria-label', 'Workspace');
-    function item(href, id, ico, label) {
+    rail.setAttribute('aria-label', 'Features');
+    function item(href, id, label) {
       return (
-        '<a class="rail-item" href="' + href + '"' +
-        (tab === id ? ' aria-current="page"' : '') + '>' +
-        '<span class="rail-ico" aria-hidden="true">' + ico + '</span>' +
+        '<a class="rail-item" data-feature="' + id + '" href="' + href + '"' +
+        (current === id ? ' aria-current="page"' : '') +
+        (id === 'inspection' ? ' hidden' : '') + '>' +
         '<span>' + label + '</span></a>'
       );
     }
-    // Chat is the agent. Setup (name, capabilities, tools) lives under More — not a rival nav item.
     rail.innerHTML =
-      '<a class="rail-brand" href="/crew' + q + '">' +
+      '<a class="rail-brand" href="' + withParams('/crew') + '">' +
         '<img src="/logo.jpg" alt="">' +
         '<span>opsAi</span></a>' +
-      '<div class="rail-label">Main</div>' +
-      item('/crew' + q, 'chat', '◎', 'Chat') +
-      item('/tasks' + q, 'tasks', '☰', 'Tasks') +
-      item('/dashboard' + q, 'reports', '📈', 'Reports') +
-      '<div class="rail-label">Workspace</div>' +
-      item('/more' + q, 'more', '···', 'More') +
+      '<div class="rail-label">Work</div>' +
+      item(withParams('/crew'), 'chat', 'Chat') +
+      item(withParams('/tasks', { view: 'setup' }), 'settings', 'Settings') +
+      item(withParams('/tasks', { view: 'inspection' }), 'inspection', 'Inspection') +
+      '<div class="rail-label">Books</div>' +
+      item(withParams('/dashboard', { page: 'sales' }), 'closes', 'Closes') +
+      item(withParams('/dashboard', { page: 'invoices' }), 'invoices', 'Invoices') +
+      item(withParams('/dashboard', { page: 'expenses' }), 'expenses', 'Expenses') +
+      item(withParams('/dashboard', { page: 'summary' }), 'reports', 'Reports') +
+      '<div class="rail-label">Setup</div>' +
+      item(withParams('/tasks', { view: 'setup', focus: 'gmail' }), 'email', 'Email alerts') +
       '<div class="rail-spacer"></div>' +
       '<div class="rail-foot">' +
-        item('/billing', 'billing', '💳', 'Billing') +
+        item('/billing', 'plan', 'Plan') +
       '</div>';
     document.body.appendChild(rail);
+    tuneRail(rail);
+    document.addEventListener('change', function (event) {
+      var target = event.target;
+      if (!target || target.id !== 'storeSelect') return;
+      tuneRail(rail, target.value);
+    });
+  }
+
+  var railStores = null;
+  function tuneRail(rail, storeId) {
+    function apply(stores) {
+      var id = storeId;
+      if (!id) {
+        try { id = new URLSearchParams(location.search).get('storeId') || ''; } catch (e) { id = ''; }
+      }
+      var store = null;
+      for (var i = 0; i < stores.length; i++) {
+        if (stores[i].storeId === id) { store = stores[i]; break; }
+      }
+      if (!store && stores.length) store = stores[0];
+      var inspection = rail.querySelector('[data-feature="inspection"]');
+      if (inspection) inspection.hidden = !(store && store.storeType === 'seven_eleven');
+      rail.querySelectorAll('a[href]').forEach(function (link) {
+        try {
+          var url = new URL(link.getAttribute('href'), location.origin);
+          if (id) url.searchParams.set('storeId', id);
+          if (url.pathname === '/billing') return;
+          link.setAttribute('href', url.pathname + url.search);
+        } catch (e) {}
+      });
+    }
+    if (railStores) { apply(railStores); return; }
+    fetch('/api/stores').then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
+      railStores = (data && data.stores) || [];
+      apply(railStores);
+    }).catch(function () {});
   }
 
   function mountMobileTabs() {
+    if (document.getElementById('opsaiRail')) return;
     if (mode !== 'app' || !isPhone()) return;
     var tab = pathTab();
     if (!tab) return;

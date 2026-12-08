@@ -20,9 +20,9 @@
     <link rel="apple-touch-startup-image" href="/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
-    <link rel="stylesheet" href="/app-shell.css?v=6">
-    <link rel="stylesheet" href="/app-ui.css?v=2">
-    <script src="/app-shell.js?v=6"></script>
+    <link rel="stylesheet" href="/app-shell.css?v=12">
+    <link rel="stylesheet" href="/app-ui.css?v=4">
+    <script src="/app-shell.js?v=12"></script>
     <title>opsAi Dashboard</title>
     <style>
         * {
@@ -56,9 +56,72 @@
             font-size: var(--font-size);
         }
         body.nav-open { overflow: hidden; }
+        .day-brief {
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 22px;
+            padding: 22px 22px 16px;
+            margin-bottom: 18px;
+        }
+        .day-brief-kicker {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #0f6e56;
+            margin-bottom: 6px;
+        }
+        .day-brief h2 {
+            font-size: 26px;
+            font-weight: 600;
+            letter-spacing: -0.03em;
+            color: #1c1917;
+            margin: 0 0 10px;
+        }
+        .day-brief ul {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+        .day-brief li {
+            padding: 8px 0;
+            border-top: 1px solid #e4ddd2;
+            color: #1c1917;
+            font-size: 15px;
+            line-height: 1.45;
+        }
+        .day-brief-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 14px;
+        }
+        .day-brief-actions a {
+            text-decoration: none;
+            border-radius: 999px;
+            padding: 8px 14px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #1c1917;
+            background: #f4f1ea;
+            border: 1px solid #e4ddd2;
+        }
+        .day-brief-actions a.primary {
+            background: #1c1917;
+            color: #f4f1ea;
+            border-color: #1c1917;
+        }
         input, select, textarea, button { font-size: 16px; font-family: inherit; }
         
         /* Sidebar — light, same theme as the page */
+        html.opsai-desk-rail .sidebar,
+        html.opsai-desk-rail .sidebar-overlay,
+        html.opsai-desk-rail .menu-toggle {
+            display: none !important;
+        }
+        html.opsai-desk-rail .main-content {
+            margin-left: 0 !important;
+        }
         .sidebar {
             width: var(--sidebar-width);
             background: linear-gradient(180deg, var(--sidebar-bg) 0%, var(--sidebar-bg-end) 100%);
@@ -976,7 +1039,7 @@
             .menu-toggle {
                 display: block;
             }
-            .sidebar-overlay.open { display: block; }
+            .sidebar-overlay.open { display: block; z-index: 2147481100; }
             .sidebar-close { display: flex; align-items: center; justify-content: center; }
             body.nav-open .menu-toggle { visibility: hidden; pointer-events: none; }
             
@@ -984,6 +1047,7 @@
                 transform: translateX(-100%);
                 transition: transform 0.3s ease-in-out;
                 width: min(280px, 86vw);
+                z-index: 2147481200;
             }
             
             .sidebar.open {
@@ -1165,7 +1229,7 @@
             <a href="/" class="brand-logo" aria-label="Operation Intelligence">
                 <img src="/logo.jpg" alt="Operation Intelligence">
             </a>
-            <button type="button" class="sidebar-close" onclick="toggleSidebar()" aria-label="Close menu">×</button>
+            <button type="button" class="sidebar-close" id="sidebarClose" aria-label="Close menu">×</button>
         </div>
         
         <nav class="sidebar-menu">
@@ -1174,30 +1238,30 @@
                 <span>Overview</span>
             </a>
             <a href="#" class="menu-item" data-page="sales" data-mod="money">
-                <span class="menu-item-icon">💰</span>
+                    <span class="menu-item-icon">💰</span>
                 <span>Closes</span>
-            </a>
+                </a>
             <a href="#" class="menu-item" data-page="invoices" data-mod="money">
-                <span class="menu-item-icon">🧾</span>
-                <span>Invoices</span>
-            </a>
-            <a href="#" class="menu-item" data-page="paidouts" data-mod="money">
-                <span class="menu-item-icon">💵</span>
+                    <span class="menu-item-icon">🧾</span>
+                    <span>Invoices</span>
+                </a>
+            <a href="#" class="menu-item" data-page="paidouts" data-mod="money" data-retired="1" hidden>
+                    <span class="menu-item-icon">💵</span>
                 <span>Paid outs</span>
             </a>
             <a href="#" class="menu-item" data-page="summary" data-mod="money">
                 <span class="menu-item-icon">📊</span>
                 <span>Reports</span>
-            </a>
-            <a href="/tasks" class="menu-item" id="tasksMenuItem">
-                <span class="menu-item-icon">✅</span>
-                <span>Tasks</span>
+                </a>
+                <a href="/tasks?view=setup" class="menu-item" id="tasksMenuItem">
+                    <span class="menu-item-icon">✅</span>
+                <span>Settings</span>
             </a>
             <a href="/crew" class="menu-item" id="crewMenuItem">
                 <span class="menu-item-icon">💬</span>
                 <span>Chat</span>
             </a>
-
+            
             <div class="menu-section">
                 <a href="#" class="menu-item" data-page="settings">
                     <span class="menu-item-icon">⚙️</span>
@@ -1208,10 +1272,10 @@
         
         <div id="userInfo"></div>
     </aside>
-    <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
     
     <!-- Mobile Menu Toggle -->
-    <button class="menu-toggle" id="menuToggle" onclick="toggleSidebar()" aria-label="Open menu" aria-expanded="false">☰</button>
+    <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open menu" aria-expanded="false">☰</button>
     
     <!-- Main Content -->
     <main class="main-content">
@@ -1285,8 +1349,18 @@
         <div class="content-wrapper">
             <!-- Dashboard Page -->
             <div id="dashboardPage" class="page">
-                <h1 class="page-title">Dashboard</h1>
-                <p class="page-subtitle">Overview of your business operations</p>
+                <h1 class="page-title">Today</h1>
+                <p class="page-subtitle">What this business needs from you</p>
+                <section class="day-brief" id="dayBrief" aria-live="polite">
+                    <div class="day-brief-kicker">This business</div>
+                    <h2 id="dayBriefTitle">Loading the day…</h2>
+                    <ul id="dayBriefLines"></ul>
+                    <div class="day-brief-actions">
+                        <a class="primary" id="dayBriefChat" href="/crew">Open chat</a>
+                        <a id="dayBriefTasks" href="/tasks">Schedules</a>
+                        <a id="dayBriefMoney" href="#" data-brief="invoices">Invoices</a>
+                    </div>
+                </section>
                 
                 <div class="stats-grid">
                     <div class="stat-card" data-mod="money">
@@ -1362,8 +1436,8 @@
                 <div class="nav-tabs">
                     <button class="nav-tab active" data-tab="sales" data-mod="money">Closes</button>
                     <button class="nav-tab" data-tab="invoices" data-mod="money">Invoices</button>
-                    <button class="nav-tab" data-tab="paidouts" data-mod="money">Paid outs</button>
-                    <a class="nav-tab" id="tasksLink" href="/tasks" style="text-decoration: none; display: inline-block;">Tasks &amp; alerts &rarr;</a>
+                    <button class="nav-tab" data-tab="paidouts" data-mod="money" data-retired="1" hidden>Paid outs</button>
+                    <a class="nav-tab" id="tasksLink" href="/tasks?view=setup" style="text-decoration: none; display: inline-block;">Settings</a>
                 </div>
                 
                 <div class="content-area" id="contentArea">
@@ -1380,13 +1454,13 @@
             
             <div id="invoicesPage" class="page" style="display: none;" data-mod="money">
                 <h1 class="page-title">Invoices</h1>
-                <p class="page-subtitle">Vendor bills with cash or check, remaining, and due date. Till cash also shows on Paid outs.</p>
+                <p class="page-subtitle">Vendor bills, what is still open, and till cash paid on a bill.</p>
                 <div class="content-area" id="invoicesContent"></div>
             </div>
             
             <div id="expensesPage" class="page" style="display: none;" data-mod="money">
                 <h1 class="page-title">Expenses</h1>
-                <p class="page-subtitle">Till payouts from the daily close and paid-out messages. Vendor invoices stay on Invoices.</p>
+                <p class="page-subtitle">Rent, utilities, and other costs recorded in chat. Vendor bills stay on Invoices.</p>
                 <div class="content-area" id="expensesContent"></div>
             </div>
             
@@ -1395,7 +1469,7 @@
                 <p class="page-subtitle">Fuel sales and performance metrics</p>
                 <div class="content-area" id="fuelContent"></div>
             </div>
-
+            
             <div id="pricesPage" class="page" style="display: none;" data-mod="fuel">
                 <h1 class="page-title">Gas prices</h1>
                 <p class="page-subtitle">Competitor poles and our board after a change. Reply OK on WhatsApp to save.</p>
@@ -1416,7 +1490,7 @@
             
             <div id="summaryPage" class="page" style="display: none;" data-mod="money">
                 <h1 class="page-title">Reports &amp; AI analytics</h1>
-                <p class="page-subtitle">How this business stands: sales, buying, and till expenses from confirmed WhatsApp reports.</p>
+                <p class="page-subtitle">Sales, vendor bills, expenses, and net income from what has been posted.</p>
                 <div class="rpt-toolbar">
                     <button type="button" class="on" data-range="week">This week</button>
                     <button type="button" data-range="month">This month</button>
@@ -1426,7 +1500,7 @@
                         <input type="date" id="reportTo" aria-label="To date">
                         <button type="button" class="rpt-apply" id="reportApply">Apply</button>
                     </span>
-                </div>
+                    </div>
                 <div id="summaryContent">
                     <div class="loading">Select a business to load the report.</div>
                 </div>
@@ -1458,9 +1532,13 @@
         // Store from a WhatsApp tap-link.
         const urlParams = new URLSearchParams(window.location.search);
         const storeFromUrl = urlParams.get('storeId');
+        const startPage = urlParams.get('page');
         if (storeFromUrl) sessionStorage.setItem('selectStoreId', storeFromUrl);
-        if (storeFromUrl) {
-            window.history.replaceState({}, document.title, '/dashboard');
+        if (storeFromUrl || startPage) {
+            const next = new URLSearchParams();
+            if (startPage) next.set('page', startPage);
+            const qs = next.toString();
+            window.history.replaceState({}, document.title, '/dashboard' + (qs ? '?' + qs : ''));
         }
         
         let currentUser = null;
@@ -1473,7 +1551,7 @@
             try {
                 const r = await fetch('/api/auth/me');
                 if (!r.ok) {
-                    window.location.replace('/login?next=/dashboard');
+                    window.location.replace('/login?next=/crew');
                     return;
                 }
                 const d = await r.json();
@@ -1663,7 +1741,9 @@
             el.innerHTML = '<span>' + html + '</span><button type="button" aria-label="Dismiss" onclick="this.parentElement.classList.remove(\'is-on\'); this.parentElement.innerHTML=\'\';">&times;</button>';
         }
         let currentTab = 'sales';
-        let currentPage = 'dashboard';
+        let currentPage = 'summary';
+        if (startPage === 'paidouts') currentPage = 'invoices';
+        else if (startPage && document.getElementById(startPage + 'Page')) currentPage = startPage;
         let activityLog = [];
         // fuel: true on gas stores still stores data; nav/tabs for Fuel Sales & Gas prices stay off for now.
         let currentModules = { money: true, fuel: false, orders: true, schedules: true, tasks: true };
@@ -1680,17 +1760,25 @@
         function applyBusinessModules(modules) {
             currentModules = modules || { money: true, fuel: false, orders: true, schedules: true, tasks: true };
             document.querySelectorAll('[data-mod]').forEach(function (el) {
+                if (el.getAttribute('data-retired')) {
+                    el.style.display = 'none';
+                    return;
+                }
                 const key = el.getAttribute('data-mod');
                 const on = currentModules[key] !== false && !NAV_HIDE_MODS[key];
                 if (el.classList.contains('page')) return;
                 el.style.display = on ? '' : 'none';
             });
             const subtitle = document.querySelector('.page-subtitle');
-            if (subtitle) {
+            if (subtitle && subtitle.closest('#dashboardPage')) {
                 subtitle.textContent = currentModules.money
-                    ? 'Overview of your business operations'
-                    : 'Staff hours and WhatsApp reminders for this location';
+                    ? 'What this business needs from you'
+                    : 'Schedules and WhatsApp for this location';
             }
+            const moneyLink = document.getElementById('dayBriefMoney');
+            if (moneyLink) moneyLink.style.display = currentModules.money === false ? 'none' : '';
+            const tasksLink = document.getElementById('dayBriefTasks');
+            if (tasksLink) tasksLink.style.display = currentModules.schedules === false ? 'none' : '';
             const moneyPage = currentPage === 'sales' || currentPage === 'invoices' || currentPage === 'expenses' || currentPage === 'paidouts' || currentPage === 'summary';
             if ((moneyPage && !currentModules.money) || ((currentPage === 'fuel' || currentPage === 'prices') && !currentModules.fuel) || (currentPage === 'orders' && !currentModules.orders)) {
                 currentPage = 'dashboard';
@@ -1862,13 +1950,13 @@
                 if (opsMode === 'group') {
                     if (linked || (data.provision && data.provision.status === 'LINKED' && data.provision.inviteLink)) {
                         statusEl.textContent = 'Group ready';
-                        statusEl.className = 'whatsapp-status linked';
+                    statusEl.className = 'whatsapp-status linked';
                         messageEl.textContent = currentModules.money
                             ? 'Share the invite link with staff. They send sales, invoices, or photos in the group; reply OK to confirm.'
                             : 'Share the invite link with staff. They reply to reminders in the group.';
                         showWhatsAppInviteLink(bodyEl, data.provision && data.provision.inviteLink);
-                        return;
-                    }
+                    return;
+                }
                     if (data.provision && data.provision.status === 'PENDING_WEBHOOK') {
                         statusEl.textContent = 'Creating group…';
                         statusEl.className = 'whatsapp-status pending';
@@ -1928,6 +2016,42 @@
             }
         }
 
+        function briefCount(n, one, many) {
+            return n + ' ' + (n === 1 ? one : many);
+        }
+
+        function paintDayBrief(data) {
+            const title = document.getElementById('dayBriefTitle');
+            const list = document.getElementById('dayBriefLines');
+            const chat = document.getElementById('dayBriefChat');
+            const tasks = document.getElementById('dayBriefTasks');
+            const moneyLink = document.getElementById('dayBriefMoney');
+            if (!title || !list) return;
+            const q = currentStoreId ? ('?storeId=' + encodeURIComponent(currentStoreId)) : '';
+            if (chat) chat.href = '/crew' + q;
+            if (tasks) {
+                tasks.href = '/tasks' + q;
+                tasks.style.display = currentModules.schedules === false ? 'none' : '';
+            }
+            if (moneyLink) moneyLink.style.display = currentModules.money === false ? 'none' : '';
+            const pending = data.pending || 0;
+            const flagged = typeof data.needsReview === 'number' ? data.needsReview : 0;
+            const sales = data.today && data.today.sales ? data.today.sales : 0;
+            const invoices = data.today && data.today.invoices ? data.today.invoices : 0;
+            const lines = [];
+            if (pending > 0) lines.push(briefCount(pending, 'item is waiting for OK.', 'items are waiting for OK.'));
+            else lines.push('Nothing is waiting for OK.');
+            if (flagged > 0) lines.push(briefCount(flagged, 'confirmed entry is still flagged.', 'confirmed entries are still flagged.'));
+            if (currentModules.money !== false) {
+                lines.push(sales === 0 ? 'No close is confirmed today.' : briefCount(sales, 'close is confirmed today.', 'closes are confirmed today.'));
+                if (invoices > 0) lines.push(briefCount(invoices, 'invoice was saved today.', 'invoices were saved today.'));
+            }
+            if (currentModules.emailAlerts) lines.push('Email alerts are on.');
+            if (currentModules.schedules !== false) lines.push('Schedules and reminders are on.');
+            title.textContent = pending > 0 || flagged > 0 ? 'Something needs you' : 'The day is quiet';
+            list.innerHTML = lines.map(function (line) { return '<li>' + line + '</li>'; }).join('');
+        }
+
         // Load dashboard stats
         async function loadDashboard(storeId) {
             if (!storeId) {
@@ -1950,6 +2074,7 @@
                 const data = await response.json();
                 console.log('Dashboard data loaded:', data);
                 
+                paintDayBrief(data);
                 document.getElementById('todaySales').textContent = data.today?.sales || 0;
                 document.getElementById('todayInvoices').textContent = data.today?.invoices || 0;
                 document.getElementById('todayOrders').textContent = data.today?.orders || 0;
@@ -2854,7 +2979,7 @@
                         <div>
                             <div style="font-size: 12px; color: var(--text-light); margin-bottom: 4px;">Invoice date</div>
                             <div style="font-size: 16px;">${d.invoice_date ? esc(fmtDay(d.invoice_date)) : esc(new Date(item.date).toLocaleDateString())}</div>
-                        </div>
+                    </div>
                     </div>
                     <div style="margin-bottom: 20px;">
                         <div style="font-size: 12px; color: var(--text-light); margin-bottom: 6px;">Payments</div>
@@ -2883,7 +3008,7 @@
                             <div style="font-size: 12px; color: var(--text-light); margin-bottom: 4px;">Date</div>
                             <div style="font-size: 16px;">${new Date(item.date).toLocaleDateString()}</div>
                         </div>
-                    </div>
+                        </div>
                 `;
             } else if (type === 'paidouts') {
                 const id = String(item.id || '');
@@ -3039,8 +3164,8 @@
                 '<div class="rpt-stats">' +
                     '<div class="rpt-stat"><b>' + money(t.sales) + '</b><small>Sales</small></div>' +
                     '<div class="rpt-stat"><b>' + money(t.buying) + '</b><small>Buying (invoices)</small></div>' +
-                    '<div class="rpt-stat"><b>' + money(t.expenses) + '</b><small>Till expenses</small></div>' +
-                    '<div class="rpt-stat"><b>' + money(t.standing) + '</b><small>Sales − buying − expenses</small></div>' +
+                    '<div class="rpt-stat"><b>' + money(t.expenses) + '</b><small>Expenses</small></div>' +
+                    '<div class="rpt-stat"><b>' + money(t.standing) + '</b><small>Net income</small></div>' +
                     (t.fuel > 0 ? '<div class="rpt-stat"><b>' + money(t.fuel) + '</b><small>Fuel</small></div>' : '') +
                     '<div class="rpt-stat"><b>' + money(t.deposits) + '</b><small>Deposit</small></div>' +
                     '<div class="rpt-stat"><b>' + (t.closes || 0) + '</b><small>Closes · ' + (t.missingCloses || 0) + ' days missing</small></div>' +
@@ -3049,7 +3174,7 @@
                     '<div class="rpt-legend"><span><b style="background:#25D366"></b>Sales</span></div>' +
                     reportBars(days, 'sales') +
                 '</div>' +
-                '<div class="rpt-chart"><h3>Buying vs till expenses</h3>' +
+                '<div class="rpt-chart"><h3>Bills vs expenses</h3>' +
                     '<div class="rpt-legend"><span><b style="background:#b45309"></b>Buying</span><span><b style="background:#ef4444"></b>Expenses</span></div>' +
                     '<p class="rpt-note" style="margin-top:0">Two charts, same days — invoices on top, till paid-outs below.</p>' +
                     reportBars(days, 'buying', 'buy') +
@@ -3162,6 +3287,7 @@
 
         // Page navigation
         function showPage(page) {
+            if (page === 'paidouts') page = 'invoices';
             document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
             document.querySelectorAll('.menu-item').forEach(m => m.classList.remove('active'));
             
@@ -3279,6 +3405,12 @@
                 container.innerHTML = '<div class="empty-state">Error loading data. Please try again.</div>';
             }
         }
+
+        document.getElementById('dayBriefMoney')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            const item = document.querySelector('.menu-item[data-page="invoices"]');
+            if (item) item.click();
+        });
 
         // Store selector change
         document.getElementById('storeSelect').addEventListener('change', (e) => {
@@ -3434,7 +3566,7 @@
         // The tasks page is its own screen; carry the selected store over.
         document.getElementById('tasksLink').addEventListener('click', (e) => {
             e.preventDefault();
-            location.href = '/tasks' + (currentStoreId ? '?storeId=' + encodeURIComponent(currentStoreId) : '');
+            location.href = '/tasks?view=setup' + (currentStoreId ? '&storeId=' + encodeURIComponent(currentStoreId) : '');
         });
 
         // Sidebar menu navigation
@@ -3442,7 +3574,7 @@
             item.addEventListener('click', (e) => {
                 e.preventDefault();
                 if (item.id === 'tasksMenuItem') {
-                    location.href = '/tasks' + (currentStoreId ? '?storeId=' + encodeURIComponent(currentStoreId) : '');
+                    location.href = '/tasks?view=setup' + (currentStoreId ? '&storeId=' + encodeURIComponent(currentStoreId) : '');
                     return;
                 }
                 if (item.id === 'crewMenuItem') {
@@ -3482,6 +3614,9 @@
             const sidebar = document.querySelector('.sidebar');
             setSidebarOpen(!(sidebar && sidebar.classList.contains('open')));
         }
+        document.getElementById('menuToggle')?.addEventListener('click', toggleSidebar);
+        document.getElementById('sidebarClose')?.addEventListener('click', toggleSidebar);
+        document.getElementById('sidebarOverlay')?.addEventListener('click', toggleSidebar);
         
         document.querySelectorAll('.menu-item').forEach(item => {
             item.addEventListener('click', () => {
@@ -3495,14 +3630,21 @@
         });
         
         // Initialize
+        function openStartPage() {
+            const opened = startPage === 'paidouts' ? 'invoices' : startPage;
+            if (opened && document.getElementById(opened + 'Page')) showPage(opened);
+            else showPage('summary');
+        }
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', () => {
                 console.log('Dashboard page loaded');
+                openStartPage();
                 loadStores();
                 logActivity('App started', 'Dashboard initialized');
             });
         } else {
             console.log('Dashboard page already loaded');
+            openStartPage();
             loadStores();
             logActivity('App started', 'Dashboard initialized');
         }

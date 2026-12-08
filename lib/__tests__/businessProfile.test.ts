@@ -44,4 +44,23 @@ describe('dashboard by business type', () => {
     expect(dashboardModules('gas_station', true).fuel).toBe(true);
     expect(dashboardModules('convenience').orders).toBe(true);
   });
+
+  it('lets the owner turn finances, inspection, and schedules on or off', () => {
+    expect(
+      dashboardModules('seven_eleven', false, {
+        inspection: false,
+        finances: true,
+        emailAlerts: true,
+        schedules: true,
+      }).inspection,
+    ).toBe(false);
+    expect(
+      dashboardModules('office', false, {
+        inspection: true,
+        finances: true,
+        emailAlerts: false,
+        schedules: false,
+      }),
+    ).toMatchObject({ money: true, inspection: false, schedules: false, emailAlerts: false });
+  });
 });

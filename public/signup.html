@@ -313,7 +313,7 @@
         
         // Check if already logged in
         fetch('/api/auth/me').then(function (res) {
-            if (res.ok) window.location.href = '/dashboard';
+            if (res.ok) window.location.href = '/crew';
         }).catch(function () {});
     </script>
 </body>

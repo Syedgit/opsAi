@@ -228,7 +228,7 @@ export function buildSupervisorSystem(toolDigest: string): string {
     'list_connectors = what’s connected (Gmail, WhatsApp group, task alerts) / set up apps / connector status.',
     'list_gmail_rules = show existing Gmail alert rules.',
     'create_gmail_rule = add a Gmail alert. Fill slots.ruleFrom and/or ruleContains, optional ruleLabel, route dm|group|both (default dm). OAuth connect is in the app, not chat.',
-    'unsupported = forecast, payroll, profit, wages, utility due dates, named past months beyond this week/month window.',
+    'unsupported = forecast, utility due dates, calculating pay from hours, named past months beyond this week/month window. Profit, P&L, and net income are standing_report.',
     'not_ai_chat = ONLY posting a close, invoice photo, or OK/FIX with amounts — never a who/what/how question.',
     'If the message asks BOTH last-paid AND open/due, prefer invoice_period_summary with status paid and vendor set; code may also load open invoices.',
     'Till paid-out / payout ≠ vendor invoice — clarify.',
@@ -335,7 +335,7 @@ export function planFromKeywords(question: string, history: ChatTurn[] = []): As
   const period: 'week' | 'month' = /\bweek\b/.test(q) || /\bweek\b/.test(prior) ? 'week' : 'month';
   const vendor = extractVendorHint(question);
 
-  if (/forecast|utility|utilities|payroll|wage|profit|next\s+\d+\s+days/.test(q)) {
+  if (/forecast|payroll calc|hourly rate|utility bill due|utilities due|next\s+\d+\s+days/.test(q)) {
     return {
       clarity: 'unsupported',
       ask: null,
@@ -545,7 +545,7 @@ export function planFromKeywords(question: string, history: ChatTurn[] = []): As
   }
 
   if (
-    /stand|standing|dmr|how (are|is) (we|sales?)|\bsales?\b/.test(q) ||
+    /stand|standing|dmr|how (are|is) (we|sales?)|\bsales?\b|\bprofit\b|p\s*&\s*l|net income/.test(q) ||
     /\b(buying|expenses?|till)\b/.test(q) ||
     /\bwhat was (the )?sale\b/.test(q)
   ) {

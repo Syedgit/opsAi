@@ -8,7 +8,7 @@ import { settleInvoice, tillCashPayments } from './invoiceBalance';
 export type TillPaidOutRow = {
   id: string;
   date: Date;
-  data: { amount: number; reason: string; employee: string };
+  data: { amount: number; reason: string; employee: string; category?: string };
   confidence: number;
 };
 
@@ -37,11 +37,13 @@ export function flattenTillPaidOuts(
     const payload = (row.payloadJson ?? {}) as Record<string, unknown>;
     if (row.type === 'PAID_OUT') {
       const amount = typeof payload.amount === 'number' ? payload.amount : 0;
-      const reason = String(payload.reason ?? payload.label ?? 'paid out').trim() || 'paid out';
+      const overhead = payload._kind === 'expense';
+      const reason = String(payload.description ?? payload.reason ?? payload.label ?? 'paid out').trim() || 'paid out';
+      const category = overhead ? String(payload.category ?? 'Expense').trim() || 'Expense' : undefined;
       out.push({
         id: row.actionId,
         date: row.createdAt,
-        data: { amount, reason, employee: String(payload.employee ?? '').trim() || 'N/A' },
+        data: { amount, reason, employee: String(payload.employee ?? '').trim() || 'N/A', ...(category ? { category } : {}) },
         confidence: row.confidence,
       });
       continue;
@@ -103,7 +105,7 @@ export function flattenTillExpenses(
     confidence: row.confidence,
     data: {
       amount: row.data.amount,
-      category: row.id.includes(':payout:') ? 'Till payout' : 'Paid out',
+      category: row.data.category || (row.id.includes(':payout:') ? 'Till payout' : 'Paid out'),
       description: row.data.reason,
       paid: 'Y',
     },

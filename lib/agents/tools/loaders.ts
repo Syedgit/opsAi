@@ -63,7 +63,7 @@ export async function loadToolFacts(
     const fallback = [
       `I look up confirmed WhatsApp data for ${storeName} and answer in plain language.`,
       'Ask naturally — for example what’s due today, how standing looks this month, open vendor bills, who worked yesterday, or missing closes.',
-      'I can also show connectors (Gmail, WhatsApp group) and add Gmail alert rules — or do the same under Business admin → Tools.',
+      'I can also turn inspection, daily finances, email alerts, and schedules on or off, add a reminder, set a shift, post an expense such as rent, and add a Gmail alert from a particular address.',
     ].join('\n');
     return {
       toolId,
@@ -180,7 +180,7 @@ export async function loadToolFacts(
             ? `Sales ${money(dayRow.sales)} · cash ${money(dayRow.cash)} · card ${money(dayRow.card)} · gas ${money(dayRow.fuel)}`
             : `No confirmed close on file for ${report.from} yet — sales for that day are not on the books.`,
           dayRow && dayRow.closes > 0
-            ? `Buying ${money(dayRow.buying)} · till expenses ${money(dayRow.expenses)} · ${dayRow.closes} close(s).`
+            ? `Bills ${money(dayRow.buying)} · expenses ${money(dayRow.expenses)} · net income ${money(dayRow.sales - dayRow.buying - dayRow.expenses)} · ${dayRow.closes} close(s).`
             : '',
         ]
           .filter(Boolean)
@@ -188,12 +188,12 @@ export async function loadToolFacts(
       : [
           `${storeName} · ${report.label} (confirmed WhatsApp data only)`,
           `Sales ${money(t.sales)} · cash ${money(t.cash)} · card ${money(t.card)} · gas ${money(t.fuel)}`,
-          `Buying (invoices) ${money(t.buying)} · till expenses ${money(t.expenses)}`,
-          `Standing (sales − buying − expenses) ${money(t.standing)}`,
+          `Vendor bills ${money(t.buying)} · expenses ${money(t.expenses)}`,
+          `Net income (sales − bills − expenses) ${money(t.standing)}`,
           `${t.closes} close(s), ${t.invoices} invoice(s), ${t.missingCloses} day(s) missing a close.`,
           t.standing < 0
             ? 'Standing is negative this period — slow new buying until closes and invoices catch up.'
-            : 'Standing is non-negative on the books we have — still not profit (rent/wages not included).',
+            : 'Net income is non-negative on the amounts posted so far.',
         ].join('\n');
     // Single-day: only expose that day's numbers so exit AI cannot invent month "missing closes".
     const facts = singleDay

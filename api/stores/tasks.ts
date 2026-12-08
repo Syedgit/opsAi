@@ -94,6 +94,15 @@ const BodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('test_whatsapp_alert') }),
   // Store setup: shifts, hours and type. Preview shows the starter tasks placed to fit; apply saves the setup and adds the chosen ones.
   z.object({ action: z.literal('setup_preview'), setup: z.unknown() }),
+  z.object({
+    action: z.literal('set_priorities'),
+    priorities: z.object({
+      inspection: z.boolean(),
+      finances: z.boolean(),
+      emailAlerts: z.boolean(),
+      schedules: z.boolean(),
+    }),
+  }),
   z.object({ action: z.literal('setup_apply'), setup: z.unknown(), presetIds: z.array(z.string().trim().min(1).max(60)).max(60) }),
   z.object({
     action: z.literal('save_samples'),
@@ -422,7 +431,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         })),
         features: Object.entries(STORE_FEATURE_LABEL).map(([id, label]) => ({ id, label })),
         setup,
-        modules: dashboardModules(setup?.storeType ?? null, setup?.fuel),
+        modules: dashboardModules(setup?.storeType ?? null, setup?.fuel, setup?.priorities),
         messageSamples: parseStoredProfile(store.profileJson).messageSamples,
         ...vendorCatalog(store.profileJson),
         ...pictureMaps(store.profileJson, setup?.storeType ?? null),
@@ -524,6 +533,29 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
           planIncludesAutoRemind: accountPlan.features.autoRemind,
         },
         plan: accountPlan,
+      });
+      return;
+    }
+
+    if (body.action === 'set_priorities') {
+      const current = readStoredSetup(store.setupJson);
+      if (!current) {
+        res.status(400).json({ error: 'Set the business type before choosing priorities.' });
+        return;
+      }
+      const parsedSetup = StoreSetupSchema.safeParse({ ...current, priorities: body.priorities });
+      if (!parsedSetup.success) {
+        res.status(400).json({ error: parsedSetup.error.issues.map((i) => i.message).join('; ') });
+        return;
+      }
+      await prisma.storeConfig.update({
+        where: { storeId },
+        data: { setupJson: parsedSetup.data as unknown as Prisma.InputJsonValue },
+      });
+      res.status(200).json({
+        success: true,
+        setup: parsedSetup.data,
+        modules: dashboardModules(parsedSetup.data.storeType, parsedSetup.data.fuel, parsedSetup.data.priorities),
       });
       return;
     }

@@ -21,6 +21,8 @@ export type ReportDay = {
   gallons: number;
   buying: number;
   expenses: number;
+  /** Named costs recorded in chat (rent, electric, and the rest). Already included in expenses. */
+  overhead: number;
   deposits: number;
   closes: number;
 };
@@ -42,6 +44,7 @@ export type StoreReport = {
     gallons: number;
     buying: number;
     expenses: number;
+    overhead: number;
     deposits: number;
     standing: number;
     closes: number;
@@ -129,7 +132,7 @@ export function resolveReportRange(
 }
 
 function emptyDay(day: string): ReportDay {
-  return { day, sales: 0, cash: 0, card: 0, fuel: 0, gallons: 0, buying: 0, expenses: 0, deposits: 0, closes: 0 };
+  return { day, sales: 0, cash: 0, card: 0, fuel: 0, gallons: 0, buying: 0, expenses: 0, overhead: 0, deposits: 0, closes: 0 };
 }
 
 function eachDay(from: string, to: string): string[] {
@@ -235,7 +238,11 @@ export function buildStoreReport(
       continue;
     }
     if (row.type === 'PAID_OUT') {
-      day.expenses = round2(day.expenses + (num(payload.amount) ?? 0));
+      const amount = num(payload.amount) ?? 0;
+      if (amount > 0) {
+        day.expenses = round2(day.expenses + amount);
+        if (payload._kind === 'expense') day.overhead = round2(day.overhead + amount);
+      }
       continue;
     }
     if ((row.type === 'INVOICE_EXPENSE' || payload._kind === 'invoice') && payload._kind !== 'invoice_payment') {
@@ -267,6 +274,7 @@ export function buildStoreReport(
       gallons: round2(sum.gallons + day.gallons),
       buying: round2(sum.buying + day.buying),
       expenses: round2(sum.expenses + day.expenses),
+      overhead: round2(sum.overhead + day.overhead),
       deposits: round2(sum.deposits + day.deposits),
       standing: 0,
       closes: sum.closes + day.closes,
@@ -281,6 +289,7 @@ export function buildStoreReport(
       gallons: 0,
       buying: 0,
       expenses: 0,
+      overhead: 0,
       deposits: 0,
       standing: 0,
       closes: 0,
@@ -301,7 +310,7 @@ export function buildStoreReport(
     totals,
     days,
     vendors: [...vendors.values()].sort((a, b) => b.amount - a.amount).slice(0, 8),
-    note: 'Sales is the close total (inside plus gas when both are on the report). Deposit is the deposit figure written on the close. Buying is vendor invoices. Expenses are till paid-outs. This is not profit — rent, wages, and inventory counts are not included.',
+    note: 'Net income is sales minus vendor bills minus expenses. Expenses are till cash paid out and any cost recorded in chat (rent, electric, insurance, and the rest). Only posted amounts are included.',
   };
 }
 
@@ -351,7 +360,7 @@ export function fallbackReportInsights(report: StoreReport): { insights: string[
   }
 
   insights.push(
-    `Posted sales ${money(t.sales)} against buying ${money(t.buying)} and till expenses ${money(t.expenses)} (${t.standing >= 0 ? 'sales covered outflows' : 'outflows ran ahead of sales'}).`,
+    `Sales ${money(t.sales)}, vendor bills ${money(t.buying)}, expenses ${money(t.expenses)}${t.overhead ? ` (recorded costs ${money(t.overhead)})` : ''}. Net income ${money(t.standing)}.`,
   );
   if (t.deposits > 0) insights.push(`Deposit on the close: ${money(t.deposits)}.`);
   if (t.fuel > 0) insights.push(`Fuel on the close: ${money(t.fuel)}${t.gallons ? ` · ${t.gallons.toFixed(0)} gallons` : ''}.`);
@@ -368,7 +377,7 @@ export function fallbackReportInsights(report: StoreReport): { insights: string[
     recommendations.push('Keep sending the same close, invoices, and paid-outs; the graph follows those confirmed rows.');
   }
   if (recommendations.length === 0) {
-    recommendations.push('This uses only numbers already saved from WhatsApp. It does not include rent or wages.');
+    recommendations.push('Net income uses only amounts already posted: closes, vendor bills, till cash, and recorded costs.');
   }
   return { insights, recommendations };
 }
@@ -394,7 +403,7 @@ export async function aiReportInsights(
         {
           role: 'system',
           content:
-            'You are looking at a convenience-store DMR. Use only the numbers given. Do not invent sales, invoices, or expenses. Never mention wages, payroll, hourly rates, or profit. Return JSON only: {"insights":[string],"recommendations":[string]} with 2-3 of each.',
+            'You are looking at a small-business P&L from posted numbers. Net income is sales minus vendor bills minus expenses. Use only the numbers given. Do not invent sales, bills, or costs. Return JSON only: {"insights":[string],"recommendations":[string]} with 2-3 of each.',
         },
         {
           role: 'user',

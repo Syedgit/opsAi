@@ -62,7 +62,7 @@ const BOOKS_TOOL_DEFS: Record<
     id: 'standing_report',
     agentId: 'books',
     description:
-      'Standing / DMR / sales for a week, month, or a specific day (yesterday, today, or a date). Sales, cash, card, gas, buying, expenses, standing, closes.',
+      'How the business did: sales, vendor bills, expenses, and net income (sales − bills − expenses) for a week, month, or a day. Also called standing, P&L, or profit.',
     examples: [
       'How is standing this month?',
       'What was sale yesterday?',
@@ -183,7 +183,7 @@ export const META_TOOLS: CrewToolDef[] = [
   {
     id: 'unsupported',
     agentId: 'books',
-    description: 'Forecast, payroll, profit, utilities due — not available from confirmed books yet.',
+    description: 'Forecasts and utility due dates are not on the books. Profit and net income are the standing report.',
     examples: [],
     alwaysAvailable: true,
   },

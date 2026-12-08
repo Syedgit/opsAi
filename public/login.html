@@ -291,14 +291,14 @@
                     return;
                 }
             } catch (_) {}
-            window.location.href = '/dashboard';
+            window.location.href = '/crew';
         }
 
         async function signIn(body) {
             errorMessage.classList.remove('show');
             submitBtn.disabled = true;
             loading.classList.add('show');
-            loading.textContent = body.link || body.phone ? 'Opening your dashboard…' : 'Signing in...';
+            loading.textContent = body.link || body.phone ? 'Opening chat…' : 'Signing in...';
             try {
                 const response = await fetch('/api/auth/login', {
                     method: 'POST',
@@ -376,16 +376,16 @@
         const waLink = params.get('wa');
         const phoneTok = params.get('phone');
         if (waLink) {
-            document.querySelector('#phonePanel .sub').textContent = 'Opening your dashboard from WhatsApp…';
+            document.querySelector('#phonePanel .sub').textContent = 'Opening chat from WhatsApp…';
             document.getElementById('waStartBtn').style.display = 'none';
             signIn({ link: waLink });
         } else if (phoneTok) {
-            document.querySelector('#phonePanel .sub').textContent = 'Opening your dashboard from WhatsApp…';
+            document.querySelector('#phonePanel .sub').textContent = 'Opening chat from WhatsApp…';
             document.getElementById('waStartBtn').style.display = 'none';
             signIn({ phone: phoneTok });
         } else {
             fetch('/api/auth/me').then((res) => {
-                if (res.ok) window.location.href = '/dashboard';
+                if (res.ok) window.location.href = '/crew';
             }).catch(function () {});
             loadWhatsAppStart();
         }

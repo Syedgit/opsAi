@@ -5,9 +5,16 @@
  */
 
 import type { PrismaClient } from '@prisma/client';
+import { dashboardModules } from '../businessProfile';
 import { publishDashboardSchedule } from '../publishSchedule';
 import { taskAlertsEnabled, withChannelPrefs } from '../notify/channels';
 import { CATEGORY_LABEL, TASK_CATEGORIES, TaskTemplateInputSchema, describeSchedule } from '../tasks/schedule';
+import {
+  StoreSetupSchema,
+  defaultPriorities,
+  readStoredSetup,
+  type BusinessPriorities,
+} from '../tasks/storeSetup';
 import { localDateString } from '../tasks/time';
 import { storeTypeOf } from '../understanding/daySummary';
 import { scheduleWeekStartOf, resolveShiftDate } from '../understanding/schedule';
@@ -188,6 +195,122 @@ export async function saveTask(prisma: PrismaClient, store: Store, args: Record<
     proof: saved.evidence,
     remindEveryMinutes: saved.remindEveryMinutes,
     escalateAfterMinutes: saved.escalateAfterMinutes,
+  };
+}
+
+const PRIORITY_TOPICS: Array<{ key: keyof BusinessPriorities; re: RegExp; label: string }> = [
+  { key: 'inspection', re: /\binspections?\b/, label: 'Inspection' },
+  { key: 'finances', re: /\b(daily\s+)?financ\w*\b|\bdaily\s+closes?\b/, label: 'Daily finances' },
+  { key: 'emailAlerts', re: /\bemail\s+alerts?\b/, label: 'Email alerts' },
+  { key: 'schedules', re: /\bschedules?\b|\bshift reminders?\b/, label: 'Schedules' },
+];
+
+/**
+ * A direct ask to read or flip priorities. Gmail rules ("from someone@…") stay with the mail tool.
+ * Null means the question is something else.
+ */
+export function interpretPriorityAsk(
+  question: string
+): { kind: 'show' } | { kind: 'set'; patch: Partial<BusinessPriorities> } | null {
+  const q = question.toLowerCase().trim();
+  if (/\bfrom\s+\S+@/.test(q) || /\bcontains\b/.test(q)) return null;
+  if (
+    /\bdaily brief\b/.test(q) ||
+    /\bwhat are (my|our|the) priorities\b/.test(q) ||
+    /\b(show|list) (my |our |the )?priorities\b/.test(q) ||
+    /\bwhat('?s| is) (set up|turned on)\b/.test(q)
+  ) {
+    return { kind: 'show' };
+  }
+  const on = /\b(turn on|switch on|enable|set up)\b/.test(q);
+  const off = /\b(turn off|switch off|disable)\b/.test(q);
+  if (on === off) return null;
+  const patch: Partial<BusinessPriorities> = {};
+  for (const topic of PRIORITY_TOPICS) {
+    if (topic.re.test(q)) patch[topic.key] = on;
+  }
+  return Object.keys(patch).length ? { kind: 'set', patch } : null;
+}
+
+function priorityLines(
+  priorities: BusinessPriorities,
+  storeType: string
+): string[] {
+  const inspectionOn = priorities.inspection && storeType === 'seven_eleven';
+  return [
+    `Inspection: ${inspectionOn ? 'on' : 'off'}${priorities.inspection && storeType !== 'seven_eleven' ? ' (the inspector list is only for 7-Eleven)' : ''}`,
+    `Daily finances: ${priorities.finances ? 'on' : 'off'}`,
+    `Email alerts: ${priorities.emailAlerts ? 'on' : 'off'}`,
+    `Schedules: ${priorities.schedules ? 'on' : 'off'}`,
+  ];
+}
+
+export function describePriorities(result: {
+  error?: string;
+  saved?: boolean;
+  storeType?: string;
+  priorities?: BusinessPriorities;
+  inspectionApplies?: boolean;
+}): string {
+  if (result.error) return result.error;
+  if (!result.priorities || !result.storeType) return 'I could not read the priorities.';
+  const lines = priorityLines(result.priorities, result.storeType);
+  const head = result.saved ? 'Priorities saved.' : 'Here is what this business uses.';
+  const brief =
+    'The daily brief is the first thing in this chat. It follows these switches: finances, email alerts, and schedules.';
+  return [head, ...lines.map((line) => `• ${line}`), brief].join('\n');
+}
+
+async function loadSetup(prisma: PrismaClient, storeId: string) {
+  const row = await prisma.storeConfig.findUnique({
+    where: { storeId },
+    select: { setupJson: true },
+  });
+  return readStoredSetup(row?.setupJson);
+}
+
+export async function getPriorities(prisma: PrismaClient, store: Store, _args?: Record<string, unknown>) {
+  const setup = await loadSetup(prisma, store.storeId);
+  if (!setup) return { error: 'Set the business type before choosing priorities.' };
+  const priorities = setup.priorities ?? defaultPriorities(setup.storeType);
+  return {
+    storeType: setup.storeType,
+    priorities,
+    inspectionApplies: setup.storeType === 'seven_eleven' && priorities.inspection,
+    modules: dashboardModules(setup.storeType, setup.fuel, priorities),
+  };
+}
+
+/** Turn inspection, daily finances, email alerts, or schedules on or off. Same save as the priorities card. */
+export async function setPriorities(prisma: PrismaClient, store: Store, args: Record<string, unknown>) {
+  const setup = await loadSetup(prisma, store.storeId);
+  if (!setup) return { error: 'Set the business type before choosing priorities.' };
+  const current = setup.priorities ?? defaultPriorities(setup.storeType);
+  const next: BusinessPriorities = { ...current };
+  let changed = false;
+  for (const topic of PRIORITY_TOPICS) {
+    if (typeof args[topic.key] === 'boolean' && args[topic.key] !== current[topic.key]) {
+      next[topic.key] = args[topic.key] as boolean;
+      changed = true;
+    } else if (typeof args[topic.key] === 'boolean') {
+      next[topic.key] = args[topic.key] as boolean;
+    }
+  }
+  const touched = PRIORITY_TOPICS.some((topic) => typeof args[topic.key] === 'boolean');
+  if (!touched) return { error: 'Say which to change: inspection, daily finances, email alerts, or schedules.' };
+  const parsed = StoreSetupSchema.safeParse({ ...setup, priorities: next });
+  if (!parsed.success) return { error: parsed.error.issues.map((issue) => issue.message).join('; ') };
+  await prisma.storeConfig.update({
+    where: { storeId: store.storeId },
+    data: { setupJson: parsed.data as object },
+  });
+  return {
+    saved: true,
+    changed,
+    storeType: parsed.data.storeType,
+    priorities: parsed.data.priorities,
+    inspectionApplies: parsed.data.storeType === 'seven_eleven' && parsed.data.priorities.inspection,
+    modules: dashboardModules(parsed.data.storeType, parsed.data.fuel, parsed.data.priorities),
   };
 }
 

@@ -92,6 +92,35 @@ export function defaultFeatures(storeType: StoreType): StoreFeature[] {
   return [];
 }
 
+/** What the owner wants this location to cover. Missing on older setups; filled from the business type. */
+export type BusinessPriorities = {
+  inspection: boolean;
+  finances: boolean;
+  emailAlerts: boolean;
+  schedules: boolean;
+};
+
+export function defaultPriorities(storeType: StoreType): BusinessPriorities {
+  const desk =
+    storeType === 'office' ||
+    storeType === 'shipping' ||
+    storeType === 'real_estate' ||
+    storeType === 'personal';
+  return {
+    inspection: storeType === 'seven_eleven',
+    finances: !desk,
+    emailAlerts: true,
+    schedules: true,
+  };
+}
+
+const BusinessPrioritiesSchema = z.object({
+  inspection: z.boolean(),
+  finances: z.boolean(),
+  emailAlerts: z.boolean(),
+  schedules: z.boolean(),
+});
+
 /** Which optional floor features this business type may tick in setup / Store admin. */
 export function optionalFloorFeatureIds(storeType: StoreType | null | undefined): StoreFeature[] {
   if (!storeType) return [];
@@ -138,6 +167,8 @@ export const StoreSetupSchema = z
     fuel: z.boolean(),
     /** Extra equipment this location has. Shop types also get cooler/shelves/restroom/till automatically. */
     features: z.array(z.enum(STORE_FEATURES)).max(8).default([]),
+    /** Owner switches. Omitted on older rows; the transform fills them from the business type. */
+    priorities: BusinessPrioritiesSchema.optional(),
   })
   .superRefine((s, ctx) => {
     const starts = s.shifts.map((x) => x.start);
@@ -166,6 +197,7 @@ export const StoreSetupSchema = z
     return {
       ...s,
       features: sanitizeFeatures(s.storeType, s.features, s.fuel),
+      priorities: s.priorities ?? defaultPriorities(s.storeType),
       opensAt: s.open24h ? null : s.opensAt,
       closesAt: s.open24h ? null : s.closesAt,
       shifts: [...s.shifts].sort((a, b) => (parseHHMM(a.start) as number) - (parseHHMM(b.start) as number)),
@@ -203,6 +235,7 @@ export function defaultSetup(storeType: StoreType): StoreSetup {
       ],
       fuel: false,
       features: defaultFeatures(storeType),
+      priorities: defaultPriorities(storeType),
     };
   }
   const desk =
@@ -221,6 +254,7 @@ export function defaultSetup(storeType: StoreType): StoreSetup {
     shifts: desk.shifts,
     fuel: storeType === 'gas_station',
     features: defaultFeatures(storeType),
+    priorities: defaultPriorities(storeType),
   };
 }
 

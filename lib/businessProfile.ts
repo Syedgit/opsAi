@@ -1,4 +1,4 @@
-import type { StoreType } from './tasks/storeSetup';
+import type { BusinessPriorities, StoreType } from './tasks/storeSetup';
 
 /**
  * One place that decides what a location gets from the product, by business category:
@@ -19,6 +19,8 @@ export type DashboardModules = {
   /** Daily close / invoice wording to teach the reader. */
   samples: boolean;
   fuelOption: boolean;
+  /** Gmail rules that text the owner. Not a dashboard tab. */
+  emailAlerts: boolean;
 };
 
 const NO_TILL: DashboardModules = {
@@ -31,6 +33,7 @@ const NO_TILL: DashboardModules = {
   inspection: false,
   samples: false,
   fuelOption: false,
+  emailAlerts: true,
 };
 
 const SHOP: DashboardModules = {
@@ -43,6 +46,7 @@ const SHOP: DashboardModules = {
   inspection: false,
   samples: true,
   fuelOption: true,
+  emailAlerts: true,
 };
 
 /** No cash-register dashboard: office, shipping, realty, personal. */
@@ -57,7 +61,23 @@ export function needsShopOnboarding(modules: Pick<DashboardModules, 'vendors' | 
   return modules.vendors === true || modules.samples === true;
 }
 
-export function dashboardModules(storeType: StoreType | null, fuel = false): DashboardModules {
+export function dashboardModules(
+  storeType: StoreType | null,
+  fuel = false,
+  priorities?: BusinessPriorities | null,
+): DashboardModules {
+  const base = modulesForType(storeType, fuel);
+  if (!priorities) return base;
+  return {
+    ...base,
+    money: priorities.finances,
+    inspection: priorities.inspection && storeType === 'seven_eleven',
+    schedules: priorities.schedules,
+    emailAlerts: priorities.emailAlerts,
+  };
+}
+
+function modulesForType(storeType: StoreType | null, fuel: boolean): DashboardModules {
   if (storeType === 'office' || storeType === 'real_estate' || storeType === 'personal') {
     return { ...NO_TILL };
   }
@@ -75,6 +95,7 @@ export function dashboardModules(storeType: StoreType | null, fuel = false): Das
       inspection: false,
       samples: true,
       fuelOption: false,
+      emailAlerts: true,
     };
   }
   const shop = storeType === 'seven_eleven' || storeType === 'convenience' || storeType === 'gas_station' || storeType === null;
@@ -82,6 +103,6 @@ export function dashboardModules(storeType: StoreType | null, fuel = false): Das
     ...SHOP,
     money: shop,
     fuel: Boolean(fuel || storeType === 'gas_station'),
-    inspection: storeType === 'seven_eleven' || storeType === null,
+    inspection: storeType === 'seven_eleven',
   };
 }

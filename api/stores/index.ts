@@ -70,7 +70,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
             active: us.store.active,
             role: us.role,
             storeType: setup?.storeType ?? null,
-            modules: dashboardModules(setup?.storeType ?? null, setup?.fuel),
+            modules: dashboardModules(setup?.storeType ?? null, setup?.fuel, setup?.priorities),
           };
         });
       res.json({ stores });

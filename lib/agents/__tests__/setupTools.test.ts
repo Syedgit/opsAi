@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
-import { saveTask, setShift } from '../setupTools';
+import { describePriorities, interpretPriorityAsk, saveTask, setPriorities, setShift } from '../setupTools';
+import { defaultSetup } from '../../tasks/storeSetup';
 import { looksLikeAiChatQuestion } from '../../aiChatAsk';
 
 jest.mock('../../publishSchedule', () => ({
@@ -112,5 +113,38 @@ describe('WhatsApp gate sends setup requests to the agent', () => {
 
   it('still leaves staff data entries alone', () => {
     expect(looksLikeAiChatQuestion('cash 500 card 1200')).toBe(false);
+  });
+});
+
+describe('priorities from chat', () => {
+  it('reads a direct ask and leaves Gmail rules alone', () => {
+    expect(interpretPriorityAsk('turn on inspection')).toEqual({ kind: 'set', patch: { inspection: true } });
+    expect(interpretPriorityAsk('turn off daily finances')).toEqual({ kind: 'set', patch: { finances: false } });
+    expect(interpretPriorityAsk('what is the daily brief')).toEqual({ kind: 'show' });
+    expect(interpretPriorityAsk('alert me when mail from billing@x.com contains invoice')).toBeNull();
+    expect(interpretPriorityAsk('who worked yesterday')).toBeNull();
+  });
+
+  it('saves the switch on the same setup the app uses', async () => {
+    const setup = defaultSetup('gas_station');
+    const update = jest.fn(async () => ({}));
+    const prisma = {
+      storeConfig: {
+        findUnique: async () => ({ setupJson: setup }),
+        update,
+      },
+    } as unknown as PrismaClient;
+    const out = await setPriorities(prisma, store, { inspection: true });
+    expect(out).toMatchObject({ saved: true, priorities: { inspection: true, finances: true } });
+    expect(describePriorities(out)).toContain('inspector list is only for 7-Eleven');
+    expect(update).toHaveBeenCalledWith({
+      where: { storeId: 'S1' },
+      data: expect.objectContaining({
+        setupJson: expect.objectContaining({
+          storeType: 'gas_station',
+          priorities: expect.objectContaining({ inspection: true, finances: true }),
+        }),
+      }),
+    });
   });
 });

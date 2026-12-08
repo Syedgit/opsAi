@@ -73,9 +73,40 @@ describe('store report totals', () => {
     expect(report.totals.buying).toBe(184.2);
     expect(report.totals.expenses).toBe(61);
     expect(report.totals.standing).toBe(1154.8);
+    expect(report.totals.overhead).toBe(0);
     expect(report.totals.deposits).toBe(1360);
     expect(report.vendors[0]).toMatchObject({ vendor: 'Pepsi', amount: 184.2 });
     expect(report.days).toHaveLength(1);
+  });
+
+  it('counts a recorded cost in expenses and net income', () => {
+    const report = buildStoreReport(
+      [
+        {
+          type: 'STORE_SALES',
+          createdAt: new Date('2026-11-09T04:00:00Z'),
+          payloadJson: {
+            _kind: 'daily_close',
+            report_date: '2026-11-08',
+            cash: 1000,
+            card: 0,
+            total_inside: 1000,
+            report: { storeHint: null, reportDate: '2026-11-08', cashSales: 1000, cardSales: 0, storeSalesTotal: 1000, fuelSales: 0, payouts: [] },
+          },
+        },
+        {
+          type: 'PAID_OUT',
+          createdAt: new Date('2026-11-08T17:00:00Z'),
+          payloadJson: { _kind: 'expense', amount: 2500, category: 'Rent', description: 'November rent', report_date: '2026-11-08' },
+        },
+      ],
+      { from: '2026-11-08', to: '2026-11-08', label: 'Nov 8', period: 'custom' },
+      { storeId: 'S001', storeName: 'Rockaway', timeZone: TZ },
+    );
+    expect(report.totals.sales).toBe(1000);
+    expect(report.totals.expenses).toBe(2500);
+    expect(report.totals.overhead).toBe(2500);
+    expect(report.totals.standing).toBe(-1500);
   });
 
   it('does not add a typed test close on top of a POS day total', () => {

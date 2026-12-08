@@ -12,7 +12,7 @@ import { businessDayOfRow } from '../storeReport';
 import { logAppError, serializeError } from '../requestLog';
 import { normalizeOwnerPhoneE164 } from '../storeOwnerOnboarding';
 import { addWhatsAppPerson, loadStoreTeam, removeWhatsAppPerson, updateWhatsAppPerson, type TeamActor } from '../tasks/people';
-import { addDaysLocal, localToUtc } from '../tasks/time';
+import { addDaysLocal, localDateString, localToUtc } from '../tasks/time';
 import { reportFromClosePayload } from '../understanding/depositDue';
 import { invoiceFromPayload, paidOf, paymentDueOn, remainingOf, settleInvoice } from '../understanding/invoiceBalance';
 import { pickDaySalesRows } from '../understanding/salesPick';
@@ -260,6 +260,72 @@ export async function planRemovePerson(
     apply: async () => {
       const result = await removeWhatsAppPerson(prisma, store.storeId, actor, id);
       return result.ok ? { saved: true, removed: person.name } : { error: result.error };
+    },
+  };
+}
+
+function moneyText(amount: number): string {
+  return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** A cost name the owner said: "rent", "electric bill", "trash". Not a fixed list. */
+function expenseName(raw: string | null): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (cleaned.length < 2 || !/[a-z]/i.test(cleaned)) return null;
+  return cleaned.replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+}
+
+/**
+ * Post a named cost onto Expenses. It is included in net income
+ * (sales − vendor bills − expenses). Preview first. Hours are not turned into pay here:
+ * a payroll line is only the dollar amount the owner states.
+ */
+export async function planRecordExpense(prisma: PrismaClient, store: Store, args: Record<string, unknown>): Promise<PlannedChange> {
+  const category = expenseName(text(args.category) || text(args.description));
+  if (!category) return { error: 'Name the cost, such as rent, electric, or insurance, and the amount.' };
+  const amount = typeof args.amount === 'number' ? args.amount : Number(String(args.amount ?? '').replace(/[$,\s]/g, ''));
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) {
+    return { error: 'amount is required, as a positive dollar amount.' };
+  }
+  const rounded = round2(amount);
+  const date = text(args.date);
+  const day = date && ISO.test(date) ? date : localDateString(new Date(), store.timeZone);
+  if (!ISO.test(day)) return { error: 'date must be YYYY-MM-DD.' };
+  const description = (text(args.description) || category).slice(0, 120);
+  const payload = {
+    _kind: 'expense',
+    amount: rounded,
+    category,
+    description,
+    reason: description,
+    report_date: day,
+    source: 'chat',
+  };
+  const card = { kind: 'expense', status: 'preview', category, amount: rounded, amountText: moneyText(rounded), description, date: day };
+  return {
+    key: JSON.stringify(['expense', category, rounded, day, description.toLowerCase()]),
+    preview: { table: 'expenses', category, amount: rounded, description, date: day, card },
+    apply: async () => {
+      const row = await prisma.pendingActions.create({
+        data: {
+          phoneE164: 'web',
+          storeId: store.storeId,
+          type: 'PAID_OUT',
+          payloadJson: payload,
+          confidence: 1,
+          status: 'CONFIRMED',
+          createdAt: localToUtc(day, 12 * 60, store.timeZone),
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        },
+        select: { actionId: true },
+      });
+      return {
+        saved: true,
+        table: 'expenses',
+        entry_id: row.actionId,
+        card: { ...card, status: 'saved' },
+      };
     },
   };
 }

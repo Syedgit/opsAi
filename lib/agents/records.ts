@@ -152,7 +152,7 @@ function paidOutRows(rows: Awaited<ReturnType<typeof rawRows>>): Row[] {
       label: text(row.payload.description) ?? text(row.payload.label) ?? 'paid out',
       vendor: text(row.payload.vendor),
       amount: round2(amount),
-      source: 'entry',
+      source: row.payload._kind === 'expense' ? 'expense' : 'entry',
     });
   }
   return out;

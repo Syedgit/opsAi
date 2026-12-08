@@ -64,6 +64,20 @@ describe('store setup form', () => {
 
   it('reads a saved setup, and treats a damaged one as not set up', () => {
     expect(readStoredSetup(defaultSetup('gas_station'))?.storeType).toBe('gas_station');
+    expect(readStoredSetup(defaultSetup('office'))?.priorities).toEqual({
+      inspection: false,
+      finances: false,
+      emailAlerts: true,
+      schedules: true,
+    });
+    const withoutPriorities = defaultSetup('gas_station');
+    delete (withoutPriorities as { priorities?: unknown }).priorities;
+    expect(readStoredSetup(withoutPriorities)?.priorities).toEqual({
+      inspection: false,
+      finances: true,
+      emailAlerts: true,
+      schedules: true,
+    });
     expect(readStoredSetup(null)).toBeNull();
     expect(readStoredSetup({ storeType: 'seven_eleven' })).toBeNull();
     expect(readStoredSetup('junk')).toBeNull();
@@ -289,9 +303,9 @@ describe('setup buckets', () => {
 });
 
 describe('which kinds of store get the inspection', () => {
-  it('shows the 7Clean standards and the inspection to a 7-Eleven, or to a store not set up yet', () => {
+  it('shows the 7Clean standards and the inspection only to a store set up as 7-Eleven', () => {
     expect(inspectionApplies('seven_eleven')).toBe(true);
-    expect(inspectionApplies(null)).toBe(true);
+    expect(inspectionApplies(null)).toBe(false);
     expect(presetsForStore(null)).toBe(TASK_PRESETS);
     expect(presetsForStore('seven_eleven').some((p) => p.source === 'report')).toBe(true);
   });

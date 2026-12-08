@@ -16,6 +16,7 @@ const report: StoreReport = {
     gallons: 1200,
     buying: 1500,
     expenses: 200,
+    overhead: 0,
     deposits: 1800,
     standing: 8300,
     closes: 12,
@@ -36,8 +37,8 @@ describe('summarySheetGrid', () => {
     const grid = summarySheetGrid(report, { updatedAt: new Date('2026-11-14T20:00:00.000Z') });
     expect(grid[0]).toEqual(['Field', 'Value']);
     expect(grid.find((r) => r[0] === 'Store')).toEqual(['Store', 'Rockaway']);
-    expect(grid.find((r) => r[0] === 'Standing (sales − buying − expenses)')).toEqual([
-      'Standing (sales − buying − expenses)',
+    expect(grid.find((r) => r[0] === 'Net income (sales − bills − expenses)')).toEqual([
+      'Net income (sales − bills − expenses)',
       8300,
     ]);
     expect(grid.find((r) => r[0] === 'HLA')).toEqual(['HLA', 900]);

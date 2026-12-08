@@ -21,7 +21,7 @@
     <link rel="apple-touch-startup-image" href="/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="stylesheet" href="/app-shell.css?v=4">
-    <link rel="stylesheet" href="/app-ui.css?v=2">
+    <link rel="stylesheet" href="/app-ui.css?v=3">
     <script src="/app-shell.js?v=3"></script>
     <title>Set up your business - opsAi</title>
     <style>
@@ -210,7 +210,7 @@
     <div id="appSplash" aria-hidden="true"><img src="/icon-192.png" alt=""><span>opsAi</span></div>
     <div class="auth-container">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <a href="/dashboard" class="logo-link" style="margin-bottom:0;"><img src="/logo.jpg" alt="Operation Intelligence"></a>
+            <a href="/crew" class="logo-link" style="margin-bottom:0;"><img src="/logo.jpg" alt="Operation Intelligence"></a>
             <button type="button" id="logoutBtn" style="background:none;border:none;color:var(--text-light);font-size:13px;font-weight:600;cursor:pointer;">Log out</button>
         </div>
 
@@ -368,7 +368,7 @@
             <div class="number-highlight" style="font-size: 15px; font-weight: 600;">
                 Try it now: send yesterday’s close as text or a photo. Check what it understood, fix anything wrong, and reply OK. Voice notes are ignored.
             </div>
-            <button type="button" class="btn-primary" id="goDashboardBtn">Open dashboard</button>
+            <button type="button" class="btn-primary" id="goDashboardBtn">Open chat</button>
         </div>
     </div>
     <script>
@@ -411,7 +411,7 @@
                 const d = await r.json();
                 if (d.opsWhatsAppDisplayNumber) opsDisplayNumber = d.opsWhatsAppDisplayNumber;
                 if (d.success && !d.needsOnboarding && !isAddMode && !isSetupMode && !d.preview) {
-                    window.location.replace('/dashboard');
+                    window.location.replace('/crew');
                 }
             } catch (_) {}
         })();
@@ -419,11 +419,11 @@
         document.getElementById('joinExisting').addEventListener('click', (e) => {
             e.preventDefault();
             localStorage.setItem('skipOwnerOnboarding', '1');
-            window.location.href = '/dashboard';
+            window.location.href = '/crew';
         });
 
         document.getElementById('goDashboardBtn').addEventListener('click', () => {
-            window.location.href = '/dashboard';
+            window.location.href = '/crew';
         });
 
         function esc(v) {

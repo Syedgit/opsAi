@@ -63,7 +63,7 @@ const CORPUS: Expectation[] = [
   { q: 'who is working today', toolId: 'staff_schedule' },
   { q: 'who was on yesterday', toolId: 'staff_schedule' },
   { q: 'show this week schedule hours', toolId: 'staff_schedule' },
-  { q: 'what is our profit this month', toolId: 'unsupported' },
+  { q: 'what is our profit this month', toolId: 'standing_report' },
   { q: 'when is the next utility bill due', toolId: 'unsupported' },
 ];
 

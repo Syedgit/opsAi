@@ -8,11 +8,12 @@ import { loadStoreReport, type StoreReport } from '../storeReport';
 import { addDaysLocal, localDateString } from '../tasks/time';
 import { evaluateArithmetic } from './calc';
 import { GROUP_KEYS, RECORD_SETS, queryRecords } from './records';
-import { TASK_CATEGORY_IDS, listTasks, saveTask, setShift, setTaskAlerts } from './setupTools';
+import { TASK_CATEGORY_IDS, getPriorities, listTasks, saveTask, setPriorities, setShift, setTaskAlerts } from './setupTools';
 import {
   changeIdOf,
   listPeople,
   planFixEntry,
+  planRecordExpense,
   planRemovePerson,
   planSavePerson,
   settleTaskRun,
@@ -39,7 +40,10 @@ export type AgentToolName =
   | 'list_tasks'
   | 'save_task'
   | 'set_task_alerts'
+  | 'get_priorities'
+  | 'set_priorities'
   | 'fix_entry'
+  | 'record_expense'
   | 'list_people'
   | 'save_person'
   | 'remove_person'
@@ -65,7 +69,10 @@ const GATE: Record<AgentToolName, CrewToolId | null> = {
   list_tasks: null,
   save_task: null,
   set_task_alerts: null,
+  get_priorities: null,
+  set_priorities: null,
   fix_entry: 'standing_report',
+  record_expense: 'standing_report',
   list_people: null,
   save_person: null,
   remove_person: null,
@@ -85,7 +92,7 @@ const DEFS: AgentToolDef[] = [
     function: {
       name: 'get_sales_report',
       description:
-        'Confirmed books for any date range up to 92 days: sales, cash, card, gas, buying (vendor invoices), till expenses, deposits, standing (sales − buying − expenses), per-day rows, days missing a close, and the most recent confirmed close. Use for one day (from = to), a week, a whole month (e.g. November = 11/01–11/30), month-end financials, or comparisons (call once per period).',
+        'Confirmed books for any date range up to 92 days: sales, cash, card, gas, buying (vendor bills), expenses (till cash plus recorded costs such as rent and electric), deposits, and net income (sales − bills − expenses). Use for how the business did, P&L, profit, or net income, for one day (from = to), a week, a month, or a comparison (call once per period).',
       parameters: { type: 'object', properties: dateRange, required: ['from', 'to'], additionalProperties: false },
     },
   },
@@ -247,12 +254,62 @@ const DEFS: AgentToolDef[] = [
   {
     type: 'function',
     function: {
+      name: 'get_priorities',
+      description:
+        'Read what this business uses: inspection, daily finances, email alerts, schedules, and how the daily brief follows them. Call this for “what’s set up”, “priorities”, or “daily brief”.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'set_priorities',
+      description:
+        'Turn inspection, daily finances (closes and invoices), email alerts, or schedules on or off. Pass only the switches to change. Inspection’s checklist applies only to a 7-Eleven; other businesses keep their tasks. The daily brief in chat follows these switches. Saves immediately.',
+      parameters: {
+        type: 'object',
+        properties: {
+          inspection: { type: 'boolean' },
+          finances: { type: 'boolean' },
+          emailAlerts: { type: 'boolean' },
+          schedules: { type: 'boolean' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'set_task_alerts',
       description: 'Turn WhatsApp task alerts (due tasks and reminders sent to staff) on or off for the whole business.',
       parameters: {
         type: 'object',
         properties: { enabled: { type: 'boolean' } },
         required: ['enabled'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'record_expense',
+      description: [
+        'Post one named cost onto Expenses so it reduces net income. Use the name they said as category (rent, electric, insurance, trash, payroll, or anything else). This is not a vendor invoice and not till cash from the daily close.',
+        'Pass category, amount, optional description, and optional date YYYY-MM-DD (defaults to today). One cost per call. Do not turn hours into pay; only post a dollar amount they stated.',
+        'The first call returns a preview and change_id and saves nothing. After the owner says yes or presses Save, call again with the same arguments plus confirm=<change_id>. Never say it is posted unless saved is true.',
+      ].join('\n'),
+      parameters: {
+        type: 'object',
+        properties: {
+          category: { type: 'string', description: 'The cost name they said, such as Rent or Electric.' },
+          amount: { type: 'number' },
+          description: { type: 'string' },
+          date: { type: 'string', description: 'YYYY-MM-DD. Defaults to today in the store timezone.' },
+          confirm: { type: 'string', description: 'change_id from the preview, only after the owner said yes.' },
+        },
+        required: ['category', 'amount'],
         additionalProperties: false,
       },
     },
@@ -562,11 +619,18 @@ export function createToolExecutor(
       case 'set_shift':
       case 'list_tasks':
       case 'save_task':
-      case 'set_task_alerts': {
+      case 'set_task_alerts':
+      case 'get_priorities':
+      case 'set_priorities': {
         const target = { storeId, storeName, timeZone };
-        const run = { set_shift: setShift, list_tasks: listTasks, save_task: saveTask, set_task_alerts: setTaskAlerts }[
-          name as 'set_shift' | 'list_tasks' | 'save_task' | 'set_task_alerts'
-        ];
+        const run = {
+          set_shift: setShift,
+          list_tasks: listTasks,
+          save_task: saveTask,
+          set_task_alerts: setTaskAlerts,
+          get_priorities: getPriorities,
+          set_priorities: setPriorities,
+        }[name as 'set_shift' | 'list_tasks' | 'save_task' | 'set_task_alerts' | 'get_priorities' | 'set_priorities'];
         try {
           const result = await run(prisma, target, args);
           if (result && typeof result === 'object' && 'saved' in result) logApp('chat.change', { tool: name, ok: true, ...audit });
@@ -576,6 +640,7 @@ export function createToolExecutor(
         }
       }
       case 'fix_entry':
+      case 'record_expense':
       case 'save_person':
       case 'remove_person': {
         const target = { storeId, storeName, timeZone };
@@ -583,9 +648,11 @@ export function createToolExecutor(
           const plan =
             name === 'fix_entry'
               ? await planFixEntry(prisma, target, args)
-              : name === 'save_person'
-                ? await planSavePerson(prisma, target, actor, args)
-                : await planRemovePerson(prisma, target, actor, args);
+              : name === 'record_expense'
+                ? await planRecordExpense(prisma, target, args)
+                : name === 'save_person'
+                  ? await planSavePerson(prisma, target, actor, args)
+                  : await planRemovePerson(prisma, target, actor, args);
           return { data: await confirmGate(name, plan, args, approval, audit) };
         } catch (error) {
           return { data: { error: error instanceof Error ? error.message : 'Could not save that' } };

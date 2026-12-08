@@ -18,6 +18,7 @@ import {
 } from './agents/askVerify';
 import { loadToolFacts, type ToolFactsResult } from './agents/tools/loaders';
 import { runAgentLoop, type AgentChatClient } from './agents/agentLoop';
+import { describePriorities, getPriorities, interpretPriorityAsk, setPriorities } from './agents/setupTools';
 import { agentToolDefs, createToolExecutor, loadDataCoverage } from './agents/agentTools';
 import type { ChatActor } from './agents/changeTools';
 import { allowChat } from './agents/chatLimit';
@@ -139,7 +140,7 @@ const INTENT_SYSTEM = [
   'Return JSON only matching: {"topic":"standing"|"open_invoices"|"clarify"|"unsupported"|"not_ai_chat","period":"week"|"month"|null,"vendor":string|null,"clarifyPrompt":string|null}.',
   'standing = DMR, standing, sales vs buying vs expenses, how the month/week looks.',
   'open_invoices = vendor bills still owed, pending invoices, who we still need to pay.',
-  'unsupported = forecast, utility due dates, payroll, profit, wages, or anything we do not have tools for yet.',
+  'unsupported = forecast, utility due dates, or calculating pay from hours. Profit and net income are standing.',
   'not_ai_chat = staff ops (posting a close, invoice photo, order, OK/FIX) — not a Books question.',
   'clarify = too vague to pick standing vs open_invoices; set clarifyPrompt to one short ask-better question.',
   'Never invent dollar amounts, dates, or vendor balances. You do not fetch data. You only classify.',
@@ -167,6 +168,9 @@ const REPORT_HINT = /\b(financials?|p\s*&\s*l|pnl|report|numbers|summary|breakdo
 /** Owner changing the staff schedule: "abc will work tomorrow 8am to 2pm", "move sam's shift to 3pm". */
 const SHIFT_SETUP_HINT =
   /\b(will work|works|working|work on|shifts?|schedule|day off|off (today|tomorrow|tonight|on))\b[\s\S]*\b(today|tomorrow|tonight|mon|tue|wed|thu|fri|sat|sun|\d{1,2}(:\d{2})?\s*(am|pm|a|p)\b|\d{1,2}\/\d{1,2})/i;
+/** Owner recording an overhead cost: "record rent of $2,500", "add utilities $400". */
+const EXPENSE_HINT =
+  /\b(record|add|post|log|enter|save)\b[\s\S]{0,48}\b(rent|utilities|utility|insurance|supplies|fees?|expenses?)\b/i;
 /** Owner changing task or alert setup: "add a task to clean the pumps at 7am", "pause the bank deposit reminder". */
 const TASK_SETUP_HINT =
   /\b(add|create|set\s*up|setup|change|move|update|pause|resume|stop|start|turn (on|off)|remind|clear|dismiss|accept|approve)\b[\s\S]*\b(tasks?|checklist|reminders?|alerts?)\b/i;
@@ -182,7 +186,7 @@ export function looksLikeAiChatQuestion(text: string): boolean {
   if (t.length < 3 || t.length > 500) return false;
   // Connector setup before the digit gate — From addresses / rule text often include numbers.
   if (CONNECTOR_HINT.test(t)) return true;
-  if (SHIFT_SETUP_HINT.test(t) || TASK_SETUP_HINT.test(t)) return true;
+  if (SHIFT_SETUP_HINT.test(t) || TASK_SETUP_HINT.test(t) || EXPENSE_HINT.test(t)) return true;
   if (!/^fix\b/i.test(t) && (CORRECTION_HINT.test(t) || PEOPLE_HINT.test(t))) return true;
   // Clearly asking ("how much cash on 11/30?", "can we look at financials") even with numbers or till words.
   if (t.endsWith('?') || ASK_START.test(t)) return true;
@@ -215,7 +219,7 @@ export function intentFromKeywords(question: string): AiChatIntent {
       clarifyPrompt: null,
     };
   }
-  if (/forecast|utility|utilities|payroll|wage|profit|next\s+\d+\s+days/.test(q)) {
+  if (/forecast|utility bill due|utilities due|payroll calc|hourly rate|next\s+\d+\s+days/.test(q)) {
     return { topic: 'unsupported', period: null, vendor: null, clarifyPrompt: null };
   }
   return {
@@ -349,12 +353,12 @@ export async function loadAiChatFactsFromIntent(
     const fallback = [
       `${storeName} · ${report.label} (confirmed WhatsApp data only)`,
       `Sales ${money(t.sales)} · cash ${money(t.cash)} · card ${money(t.card)} · gas ${money(t.fuel)}`,
-      `Buying (invoices) ${money(t.buying)} · till expenses ${money(t.expenses)}`,
-      `Standing (sales − buying − expenses) ${money(t.standing)}`,
+      `Vendor bills ${money(t.buying)} · expenses ${money(t.expenses)}`,
+      `Net income (sales − bills − expenses) ${money(t.standing)}`,
       `${t.closes} close(s), ${t.invoices} invoice(s), ${t.missingCloses} day(s) missing a close.`,
       t.standing < 0
-        ? 'Standing is negative this period — slow new buying until closes and invoices catch up.'
-        : 'Standing is non-negative on the books we have — still not profit (rent/wages not included).',
+        ? 'Net income is negative this period — bills and expenses are ahead of posted sales.'
+        : 'Net income is non-negative on the amounts posted so far.',
     ].join('\n');
     return {
       topic: 'standing',
@@ -641,6 +645,21 @@ export async function answerAiChatQuestion(
 
   const booksEnrolled = options.booksEnrolled !== false;
   const history = options.history ?? [];
+  const priorityAsk = interpretPriorityAsk(question);
+  if (priorityAsk) {
+    const target = { storeId, storeName, timeZone: 'America/New_York' };
+    const result =
+      priorityAsk.kind === 'show'
+        ? await getPriorities(prisma, target)
+        : await setPriorities(prisma, target, priorityAsk.patch);
+    return {
+      answer: describePriorities(result),
+      agentId: 'supervisor',
+      agent: AGENT_DISPLAY.supervisor,
+      toolId: priorityAsk.kind === 'show' ? 'get_priorities' : 'set_priorities',
+      lastAsk: options.lastAsk ? parseLastAsk(options.lastAsk) : null,
+    };
+  }
   const channel = options.channel ?? 'web';
   const lastAskIn = options.lastAsk ? parseLastAsk(options.lastAsk) : null;
 
