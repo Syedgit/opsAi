@@ -20,10 +20,10 @@
     <link rel="apple-touch-startup-image" href="/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
-    <link rel="stylesheet" href="/app-shell.css?v=12">
+    <link rel="stylesheet" href="/app-shell.css?v=14">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=12"></script>
-    <title>opsAi · Settings</title>
+    <script src="/app-shell.js?v=19"></script>
+    <title>opsAi · Admin</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         /* Tokens from /app-ui.css */
@@ -99,7 +99,8 @@
         .pic-map .row { justify-content: space-between; }
         @media (max-width: 720px) { .pic-field { grid-template-columns: 1fr; } }
         html { scroll-behavior: smooth; }
-        .admin-lead { font-size: 15px; color: var(--light); line-height: 1.5; margin-bottom: 20px; max-width: 36rem; }
+        .admin-lead { font-size: 15px; color: var(--light); line-height: 1.5; margin-bottom: 20px; max-width: 40rem; }
+        .admin-lead strong { color: var(--text); font-weight: 650; }
         .admin-nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; padding-bottom: 4px; }
         .admin-nav button {
             display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 10px;
@@ -116,6 +117,36 @@
         .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
         .admin-grid:has(> :only-child) { grid-template-columns: 1fr; }
         .admin-grid .card { margin-bottom: 0; }
+        .admin-home { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 760px; }
+        .admin-home a, .admin-home button.admin-tile {
+            display: flex; align-items: flex-start; gap: 14px; text-align: left; text-decoration: none; color: inherit;
+            background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 16px;
+            font: inherit; cursor: pointer; box-shadow: var(--shadow-sm);
+            transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+        }
+        .admin-home a:hover, .admin-home button.admin-tile:hover {
+            border-color: #bbf7d0; box-shadow: var(--shadow-card); transform: translateY(-1px);
+        }
+        .admin-copy { min-width: 0; }
+        .admin-copy strong { display: block; font-size: 15.5px; font-weight: 650; letter-spacing: -0.02em; margin-bottom: 3px; color: var(--text); }
+        .admin-copy span { display: block; color: var(--light); font-size: 13px; line-height: 1.45; }
+        .admin-mark {
+            width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; flex: none;
+        }
+        .admin-mark svg { width: 20px; height: 20px; display: block; }
+        .admin-head h2 { display: flex; align-items: center; gap: 12px; }
+        .admin-head .admin-mark { width: 36px; height: 36px; border-radius: 11px; }
+        .admin-head .admin-mark svg { width: 18px; height: 18px; }
+        .admin-nav .nav-ico { width: 16px; height: 16px; display: block; flex: none; }
+        .admin-nav .nav-ico svg { width: 16px; height: 16px; }
+        .admin-back { margin: 0 0 16px; }
+        .admin-back a {
+            display: inline-flex; align-items: center; gap: 6px;
+            color: #166534; font-weight: 650; text-decoration: none;
+            background: #ecfdf5; border-radius: 999px; padding: 6px 12px 6px 10px; font-size: 13px;
+        }
+        body.admin-page header h1 { font-size: 22px; letter-spacing: -0.03em; }
+        @media (max-width: 640px) { .admin-home { grid-template-columns: 1fr; } }
         .card .card-help { margin-bottom: 14px; line-height: 1.45; max-width: 40rem; }
         .count { font-weight: 600; color: var(--light); font-size: 13px; }
         .preset-group { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
@@ -172,7 +203,7 @@
 <body>
     <div id="appSplash" aria-hidden="true"><img src="/icon-192.png" alt=""><span>opsAi</span></div>
 <header>
-    <h1>Settings</h1>
+    <h1>Admin</h1>
     <select id="storeSelect" aria-label="Business"></select>
     <button type="button" class="small desk-only" id="logoutBtn">Log out</button>
 </header>
@@ -180,7 +211,7 @@
     <div id="notice"></div>
     <div class="tabs" style="display:none;">
         <div class="tab" data-view="inspection" style="display:none;">Inspection</div>
-        <div class="tab active" data-view="setup">Settings</div>
+        <div class="tab active" data-view="setup">Admin</div>
     </div>
     <div id="content"><div class="empty">Loading…</div></div>
 </main>
@@ -203,7 +234,16 @@
     const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
     const pageParams = new URLSearchParams(location.search);
-    let storeId = pageParams.get('storeId') || '';
+    (function setAdminTitle() {
+        const h = document.querySelector('header h1');
+        let title = 'Admin';
+        if (pageParams.get('focus') === 'tools') title = 'Email and tools';
+        else if (pageParams.get('focus') === 'gmail') title = 'Email alerts';
+        else if (pageParams.get('view') === 'inspection') title = 'Inspection';
+        if (h) h.textContent = title;
+        document.title = 'opsAi · ' + title;
+    })();
+    let storeId = pageParams.get('storeId') || (window.opsai && window.opsai.preferredStore ? window.opsai.preferredStore() : '') || '';
     const startView = pageParams.get('view');
     let view = startView === 'inspection' || startView === 'setup' ? startView : 'setup';
     if (startView === 'today') view = 'setup';
@@ -726,7 +766,7 @@
     }
 
     function vendorsCard() {
-        if (board.modules && board.modules.vendors === false) return '';
+        if (board.modules && board.modules.vendors === false && !board.canEdit) return '';
         const list = (board.vendors && board.vendors.length) ? board.vendors : (board.canEdit ? SUGGESTED_VENDORS : []);
         if (!board.canEdit && list.length === 0) return '';
         const rows = list.map(function (v, i) {
@@ -998,7 +1038,7 @@
         const p = board.setup.priorities || {};
         const seven = board.setup.storeType === 'seven_eleven';
         const rows = [
-            ['finances', 'Daily finances', 'Closes, invoices, and paid outs on the home screen.'],
+            ['finances', 'Daily finances', 'Sales, invoices, and paid outs on the home screen.'],
             ['emailAlerts', 'Email alerts', 'Gmail rules that text this business when a bill or appointment arrives.'],
             ['schedules', 'Schedules', 'Shifts and reminders for the people who work here.'],
         ];
@@ -1025,6 +1065,25 @@
             '<div><strong>' + esc(STORE_TYPES[st.storeType] || st.storeType) + '</strong> · ' + hours + (st.fuel ? ' · fuel pumps' : '') + '</div>' +
             '<div class="muted">Shifts: ' + st.shifts.map(function (x) { return esc(x.name) + ' ' + esc(x.start); }).join(', ') + '</div></div>' +
             (board.canEdit ? '<a href="' + esc(link) + '"><button class="small">Change</button></a>' : '') + '</div></div>';
+    }
+
+    function commissionCard() {
+        const st = board.setup;
+        const type = st && st.storeType;
+        const shop = type === 'gas_station' || type === 'convenience' || type === 'seven_eleven' || !!(st && st.fuel);
+        const saved = board.gallonCommission;
+        if (!shop && (saved == null || saved === '')) return '';
+        const value = saved == null ? '' : String(saved);
+        let html = '<div class="card"><h2 style="margin-bottom:6px;">Commission per gallon</h2>' +
+            '<p class="muted card-help">Dollars this business earns on each gallon. 0.16 is 16 cents. Leave blank when this business is not paid per gallon.</p>';
+        if (board.canEdit) {
+            html += '<form id="gallonCommissionForm" class="grid" style="align-items:end;">' +
+                '<div><label>Dollars per gallon</label><input name="gallonCommission" inputmode="decimal" placeholder="0.16" value="' + esc(value) + '"></div>' +
+                '<div><button type="submit" class="primary">Save</button></div></form>';
+        } else {
+            html += '<p style="margin:0;"><strong>' + (value ? esc(value) : 'Not set') + '</strong></p>';
+        }
+        return html + '</div>';
     }
 
     function agentsCard() {
@@ -1137,13 +1196,9 @@
 
     function channelsCard(only) {
         const ch = board.channels || {};
-        const email = ch.emailDigest || {};
-        const slack = ch.slack || {};
         const catalog = ch.catalog || [];
         const gm = board.gmail || {};
         const gs = board.googleSheets || {};
-        const chat = board.aiChat || {};
-        const agents = board.agents || {};
         const isOwner = board.canManageOwners;
         const team = peopleTeam();
         if (!board.canEdit) return '';
@@ -1156,11 +1211,12 @@
             const t = def('gmail', { icon: '/integrations/gmail.svg', name: 'Gmail', blurb: 'This business’s inbox only. Read-only scan; WhatsApp DM and/or store group when a rule matches. You can also set rules in Chat.' });
             const rules = Array.isArray(gm.rules) ? gm.rules : [];
             const builtins = Array.isArray(gm.builtinRules) ? gm.builtinRules : [];
+            const gmailWho = board.storeName ? ' · ' + esc(board.storeName) : '';
             let status = gm.connected
                 ? (gm.status === 'needs_reconnect'
-                    ? '<span class="tool-status warn">Needs reconnect</span>'
-                    : '<span class="tool-status">Connected</span>')
-                : '<span class="tool-status off">Not connected</span>';
+                    ? '<span class="tool-status warn">Needs reconnect' + gmailWho + '</span>'
+                    : '<span class="tool-status">Connected' + gmailWho + '</span>')
+                : '<span class="tool-status off">Not connected' + gmailWho + '</span>';
             let actions = '';
             if (gm.connected) {
                 actions += '<p style="margin:0 0 8px;font-size:13px;"><code>' + esc(gm.email || '') + '</code></p>';
@@ -1221,7 +1277,7 @@
 
         let html = '<div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border,#e0e0e0);">';
         html += '<h2 style="font-size:16px;margin:0 0 6px;">Tools</h2>';
-        html += '<p class="muted" style="margin-bottom:10px;">Connect each tool here. Status shows what is live for this business.</p>';
+        html += '<p class="muted" style="margin-bottom:10px;">Connections belong to this business only. A Gmail login or spreadsheet linked on another location stays there.</p>';
         html += '<div class="tool-setup-list">';
 
         // WhatsApp
@@ -1238,9 +1294,10 @@
         // Google Sheets
         (function () {
             const t = def('googleSheets', { icon: '/integrations/google-sheets.svg', name: 'Google Sheets', blurb: 'Mirror confirmed entries into a spreadsheet you already use.' });
+            const sheetWho = board.storeName ? ' · ' + esc(board.storeName) : '';
             let status = gs.connected
-                ? '<span class="tool-status">Connected</span>'
-                : '<span class="tool-status off">Not connected</span>';
+                ? '<span class="tool-status">Connected' + sheetWho + '</span>'
+                : '<span class="tool-status off">Not connected' + sheetWho + '</span>';
             let actions = '';
             if (!gs.credentialsReady) {
                 actions += '<p class="muted" style="font-size:12px;margin:0 0 8px;">opsAi Sheets is not set up on the server yet. Ask the host to add Sheets credentials.</p>';
@@ -1276,74 +1333,6 @@
 
         html += gmailRow();
 
-
-        // Slack
-        (function () {
-            const t = def('slack', { icon: '/integrations/slack.svg', name: 'Slack', blurb: 'Manager ask + morning brief in a channel or DM.' });
-            const ready = ch.slackReady !== false;
-            const on = !!(slack.enabled || (ch.tools && ch.tools.slack));
-            let status = !ready
-                ? '<span class="tool-status off">Not available</span>'
-                : (on && slack.channelId
-                    ? '<span class="tool-status">Connected</span>'
-                    : (on ? '<span class="tool-status warn">Needs channel</span>' : '<span class="tool-status off">Not connected</span>'));
-            let actions = '';
-            if (!ready) {
-                actions = '<p class="muted" style="font-size:12px;margin:0;">Slack turns on after the host sets bot token + signing secret.</p>';
-            } else {
-                actions += '<label style="display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;">' +
-                    '<input type="checkbox" id="slackEnabled"' + (on ? ' checked' : '') + '> Enable Slack</label>';
-                actions += '<label style="display:block;font-size:12px;">Channel or DM id' +
-                    '<input type="text" id="slackChannelId" value="' + esc(slack.channelId || '') +
-                    '" placeholder="C… or D…" style="display:block;width:100%;max-width:320px;margin-top:4px;padding:8px;"></label>';
-                actions += '<button type="button" class="small" id="saveSlackTool" style="margin-top:8px;">Save Slack</button>';
-            }
-            html += toolRow(t.icon, t.name, status, t.blurb, actions);
-        })();
-
-        // Email digest
-        (function () {
-            const t = def('email', { icon: '/integrations/email.svg', name: 'Email digest', blurb: 'Morning standing, missing closes, and open invoices.' });
-            const ready = ch.emailReady !== false;
-            const on = !!(email.enabled || (ch.tools && ch.tools.email));
-            let status = !ready
-                ? '<span class="tool-status off">Not available</span>'
-                : (on ? '<span class="tool-status">Connected</span>' : '<span class="tool-status off">Not connected</span>');
-            let actions = '';
-            if (!ready) {
-                actions = '<p class="muted" style="font-size:12px;margin:0;">Email turns on after the host sets RESEND_API_KEY and EMAIL_FROM.</p>';
-            } else {
-                actions += '<label style="display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13px;">' +
-                    '<input type="checkbox" id="emailDigestEnabled"' + (on ? ' checked' : '') + '> Enable morning email</label>';
-                actions += '<label style="display:block;font-size:12px;">Send to (optional)' +
-                    '<input type="email" id="emailDigestTo" value="' + esc(email.to || '') +
-                    '" placeholder="Owners &amp; managers by default" style="display:block;width:100%;max-width:320px;margin-top:4px;padding:8px;"></label>';
-                actions += '<button type="button" class="small" id="saveEmailTool" style="margin-top:8px;">Save email</button>';
-            }
-            html += toolRow(t.icon, t.name, status, t.blurb, actions);
-        })();
-
-        // Books
-        (function () {
-            const t = def('books', { icon: '/integrations/books.svg', name: 'Books', blurb: 'Chat answers standing and invoices from confirmed data (Pro & Premium).' });
-            const on = !!(agents.enabled && agents.enabled.books) || !!chat.enrolled;
-            const booksInPlan = !!(chat.includedInPlan || agents.planIncludesBooks || (board.plan && board.plan.features && board.plan.features.booksLookups));
-            const status = on
-                ? '<span class="tool-status">Connected</span>'
-                : '<span class="tool-status off">Not connected</span>';
-            let actions = '';
-            if (!isOwner) {
-                actions = '<p class="muted" style="font-size:12px;margin:0;">Owner enables Books.</p>';
-            } else if (on) {
-                actions = '<button type="button" class="small danger" id="unenrollAiChat">Turn off</button>';
-            } else if (booksInPlan || chat.selfEnroll || agents.selfEnrollBooks) {
-                actions = '<button type="button" class="primary" id="enrollAiChat">Enable</button>';
-            } else {
-                actions = '<p class="muted" style="font-size:12px;margin:0;">Included on Pro &amp; Premium — <a href="/billing">change plan</a>.</p>';
-            }
-            html += toolRow(t.icon, t.name, status, t.blurb, actions);
-        })();
-
         html += '</div></div>';
         return html;
     }
@@ -1351,13 +1340,23 @@
     function adminNav(items, activeId) {
         return '<nav class="admin-nav" aria-label="Business admin sections">' + items.filter(Boolean).map(function (x) {
             return '<button type="button" data-admin-panel="' + esc(x.id) + '"' + (x.id === activeId ? ' class="active"' : '') + '>' +
+                adminMark(x.mark || 'store', true) +
                 esc(x.label) + (x.count != null ? ' <span>' + esc(x.count) + '</span>' : '') + '</button>';
         }).join('') + '</nav>';
     }
 
+    const ADMIN_MARK_FOR = {
+        'admin-crew': 'spark',
+        'admin-people': 'people',
+        'admin-store': 'store',
+        'admin-vendors': 'box',
+        'admin-tasks': 'bell',
+        'admin-shifts': 'calendar',
+    };
+
     function adminSection(id, title, lead, body, activeId) {
         return '<section class="admin-panel' + (id === activeId ? ' is-open' : '') + '" id="' + esc(id) + '" data-panel="' + esc(id) + '">' +
-            '<div class="admin-head"><h2>' + esc(title) + '</h2></div>' +
+            '<div class="admin-head"><h2>' + adminMark(ADMIN_MARK_FOR[id] || 'store') + '<span>' + esc(title) + '</span></h2></div>' +
             (lead ? '<p class="admin-lead" style="margin-top:0;">' + lead + '</p>' : '') +
             body + '</section>';
     }
@@ -1494,9 +1493,74 @@
         return '<div class="card" id="shiftCard">' + shiftCardInner() + '</div>';
     }
 
+    const ADMIN_GLYPH = {
+        store: '<path d="M4 10.5 12 4l8 6.5"/><path d="M6.5 10v8.5h11V10"/><path d="M10 18.5v-4h4v4"/>',
+        people: '<circle cx="9" cy="8" r="2.2"/><circle cx="15.2" cy="9" r="1.7"/><path d="M4.8 17.2c.5-2.3 2.2-3.5 4.2-3.5s3.7 1.2 4.2 3.5"/><path d="M13.2 14c1.5-.2 2.9.4 3.6 1.6"/>',
+        bell: '<path d="M6 16.5h12"/><path d="M7.2 16.5V11a4.8 4.8 0 0 1 9.6 0v5.5"/><path d="M10 18.2a2 2 0 0 0 4 0"/>',
+        calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/>',
+        box: '<path d="M3.5 8 12 4l8.5 4L12 12z"/><path d="M3.5 8v8L12 20l8.5-4V8"/><path d="M12 12v8"/>',
+        mail: '<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M4.5 7.2 12 12.5l7.5-5.3"/>',
+        spark: '<path d="M12 3.2 13.5 8 18.2 9.5 13.5 11 12 15.8 10.5 11 5.8 9.5 10.5 8z"/>',
+        check: '<rect x="6" y="3.5" width="12" height="17" rx="2"/><path d="M9 3.8h6V6H9z"/><path d="M9 12.2 11 14.2 15 10"/>',
+        plus: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>',
+        link: '<path d="M10 13a4 4 0 0 0 5.7.4l2-2a4 4 0 0 0-5.7-5.6L10.8 7"/><path d="M14 11a4 4 0 0 0-5.7-.4l-2 2a4 4 0 0 0 5.7 5.6L13.2 17"/>',
+        card: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10.5h18"/>',
+    };
+    const ADMIN_TONE = {
+        store: ['#ecfdf5', '#166534'],
+        people: ['#eff6ff', '#1d4ed8'],
+        bell: ['#fff7ed', '#c2410c'],
+        calendar: ['#f5f3ff', '#6d28d9'],
+        box: ['#f0fdfa', '#0f766e'],
+        mail: ['#eff6ff', '#1d4ed8'],
+        spark: ['#ecfdf5', '#15803d'],
+        check: ['#fff7ed', '#c2410c'],
+        plus: ['#ecfdf5', '#166534'],
+        link: ['#eef2ff', '#4338ca'],
+        card: ['#f8fafc', '#334155'],
+    };
+    function adminMark(kind, plain) {
+        const tone = ADMIN_TONE[kind] || ADMIN_TONE.store;
+        const svg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (ADMIN_GLYPH[kind] || ADMIN_GLYPH.store) + '</svg>';
+        if (plain) return '<span class="nav-ico" aria-hidden="true">' + svg + '</span>';
+        return '<span class="admin-mark" style="background:' + tone[0] + ';color:' + tone[1] + '" aria-hidden="true">' + svg + '</span>';
+    }
+
+    function adminLink(extra) {
+        const q = new URLSearchParams();
+        if (storeId) q.set('storeId', storeId);
+        q.set('view', 'setup');
+        Object.keys(extra || {}).forEach(function (key) { if (extra[key]) q.set(key, extra[key]); });
+        return '/tasks?' + q.toString();
+    }
+
+    function adminHomeHtml() {
+        const tiles = [
+            { href: adminLink({ panel: 'admin-store' }), mark: 'store', title: 'This business', text: 'Hours, type, and the name of this location.' },
+            { href: adminLink({ panel: 'admin-people' }), mark: 'people', title: 'People', text: 'Who can message on WhatsApp and who can open the books.' },
+            { href: adminLink({ panel: 'admin-tasks' }), mark: 'bell', title: 'Reminders', text: 'What the team gets pinged for, and when.' },
+            schedulesOn() ? { href: adminLink({ panel: 'admin-shifts' }), mark: 'calendar', title: 'Shift schedule', text: 'Who works which day.' } : null,
+            { href: adminLink({ panel: 'admin-vendors' }), mark: 'box', title: 'Vendors', text: 'Who shows up on an invoice or an order.' },
+            { href: adminLink({ focus: 'tools' }), mark: 'mail', title: 'Email and tools', text: 'Gmail alerts and the spreadsheet for this business.' },
+            { href: adminLink({ panel: 'admin-crew' }), mark: 'spark', title: 'Agent', text: 'The name your team sees in chat.' },
+            inspectionOn() ? { href: '/tasks?storeId=' + encodeURIComponent(storeId) + '&view=inspection', mark: 'check', title: 'Inspection', text: '7-Eleven visit scores.' } : null,
+            { href: '/onboarding?add=1', mark: 'plus', title: 'Add a business', text: 'Another location you own. It keeps its own books.' },
+            { href: '/dashboard?storeId=' + encodeURIComponent(storeId) + '&join=1', mark: 'link', title: 'Join a team', text: 'Use an invite code for a business that already exists.' },
+            { href: '/billing', mark: 'card', title: 'Plan', text: 'Trial, price, and usage.' },
+        ].filter(Boolean);
+        return '<p class="admin-lead">Setup for <strong>' + esc(board.storeName || 'this business') + '</strong>. Sales and finances stay on the left.</p>' +
+            '<div class="admin-home">' + tiles.map(function (tile) {
+                return '<a href="' + tile.href + '">' + adminMark(tile.mark) +
+                    '<span class="admin-copy"><strong>' + esc(tile.title) + '</strong><span>' + esc(tile.text) + '</span></span></a>';
+            }).join('') + '</div>';
+    }
+
     function renderSetup() {
-        if (pageParams.get('focus') === 'gmail') {
-            return '<div class="card">' + (channelsCard('gmail') || '<p class="muted">Owners and managers set email alerts.</p>') + '</div>';
+        if (!pageParams.get('panel') && !pageParams.get('focus')) return adminHomeHtml();
+        if (pageParams.get('focus') === 'gmail' || pageParams.get('focus') === 'tools') {
+            const only = pageParams.get('focus') === 'gmail' ? 'gmail' : '';
+            return '<p class="admin-back"><a href="' + adminLink() + '">‹ Admin</a></p>' +
+                '<div class="card">' + (channelsCard(only) || '<p class="muted">Owners and managers connect tools for this business.</p>') + '</div>';
         }
         const team = peopleTeam();
         const vendorCount = ((board.vendors && board.vendors.length) ? board.vendors : (board.canEdit ? SUGGESTED_VENDORS : [])).filter(function (v) { return v.name; }).length;
@@ -1528,12 +1592,12 @@
         const crewCard = agentsCard();
 
         const navItems = [
-            crewCard ? { id: 'admin-crew', label: 'Agent setup' } : null,
-            (waCard || dashCard) ? { id: 'admin-people', label: 'People', count: team.whatsapp.length + team.dashboard.length } : null,
-            { id: 'admin-store', label: 'Business' },
-            (vendorCard || sampleCard) ? { id: 'admin-vendors', label: 'Vendors', count: vendorCount || null } : null,
-            { id: 'admin-tasks', label: 'Reminders', count: board.templates.length },
-            board.canEdit && schedulesOn() ? { id: 'admin-shifts', label: 'Shift schedule' } : null,
+            crewCard ? { id: 'admin-crew', mark: 'spark', label: 'Agent' } : null,
+            (waCard || dashCard) ? { id: 'admin-people', mark: 'people', label: 'People', count: team.whatsapp.length + team.dashboard.length } : null,
+            { id: 'admin-store', mark: 'store', label: 'This business' },
+            (vendorCard || sampleCard) ? { id: 'admin-vendors', mark: 'box', label: 'Vendors', count: vendorCount || null } : null,
+            { id: 'admin-tasks', mark: 'bell', label: 'Reminders', count: board.templates.length },
+            board.canEdit && schedulesOn() ? { id: 'admin-shifts', mark: 'calendar', label: 'Shift schedule' } : null,
         ].filter(Boolean);
 
         const allowed = {};
@@ -1544,7 +1608,7 @@
                 : (allowed['admin-people'] ? 'admin-people' : navItems[0].id);
         }
 
-        let html = '';
+        let html = '<p class="admin-back"><a href="' + adminLink() + '">‹ Admin</a></p>';
         if (!board.canEdit) html += '<div class="notice err">Only owners and managers can change settings.</div>';
         html += prioritiesCard();
         html += adminNav(navItems, adminPanel);
@@ -1563,7 +1627,7 @@
             html += adminSection('admin-people', 'People', 'Who can message and who can open the dashboard.', peopleGrid, adminPanel);
         }
 
-        let storeBody = '<div class="admin-grid">' + setupCard() + '</div>';
+        let storeBody = '<div class="admin-grid">' + setupCard() + commissionCard() + '</div>';
         if (board.canManageOwners) {
             storeBody += '<details class="more"><summary>Danger zone</summary><div class="admin-grid" style="margin-top:8px;">' +
                 addStoreCard() + removeStoreCard() + '</div></details>';
@@ -1663,13 +1727,15 @@
         if (view === 'today') view = 'setup';
         if (view === 'inspection' && !inspectionOn()) view = 'setup';
         const focusGmail = pageParams.get('focus') === 'gmail';
+        const focusTools = pageParams.get('focus') === 'tools';
         document.querySelectorAll('.tab').forEach(function (t) {
             if (t.dataset.view === 'inspection') t.style.display = inspectionOn() ? '' : 'none';
         });
         const tabsEl = document.querySelector('.tabs');
-        if (tabsEl) tabsEl.style.display = (!focusGmail && inspectionOn()) ? '' : 'none';
+        if (tabsEl) tabsEl.style.display = (!focusGmail && !focusTools && inspectionOn()) ? '' : 'none';
         const heading = document.querySelector('header h1');
-        if (heading) heading.textContent = focusGmail ? 'Email alerts' : (view === 'inspection' ? 'Inspection' : 'Settings');
+        const onHome = view === 'setup' && !pageParams.get('panel') && !focusGmail && !focusTools;
+        if (heading) heading.textContent = onHome ? 'Admin' : (focusTools ? 'Email and tools' : (focusGmail ? 'Email alerts' : (view === 'inspection' ? 'Inspection' : 'Admin')));
         document.title = 'opsAi · ' + (heading ? heading.textContent : 'Settings');
         document.body.classList.toggle('admin-page', view === 'setup');
         const content = document.getElementById('content');
@@ -1935,6 +2001,9 @@
         }
         if (el.getAttribute('data-admin-panel')) {
             adminPanel = el.getAttribute('data-admin-panel');
+            pageParams.set('panel', adminPanel);
+            pageParams.delete('focus');
+            history.replaceState(null, '', '/tasks?' + pageParams.toString());
             render();
             if (adminPanel === 'admin-shifts') loadShifts();
             return;
@@ -2244,6 +2313,18 @@
             }
             return;
         }
+        if (e.target.id === 'gallonCommissionForm') {
+            e.preventDefault();
+            const raw = String(new FormData(e.target).get('gallonCommission') || '').trim();
+            if (raw !== '' && (!Number.isFinite(Number(raw)) || Number(raw) <= 0 || Number(raw) > 5)) {
+                note('err', 'Enter dollars per gallon, like 0.16 for 16 cents.');
+                return;
+            }
+            const gallonCommission = raw === '' ? null : Number(raw);
+            const saved = gallonCommission == null ? 'Commission cleared.' : 'Commission saved.';
+            if (await act({ action: 'set_gallon_commission', gallonCommission: gallonCommission }, saved)) load();
+            return;
+        }
         if (e.target.id === 'leadNameForm') {
             e.preventDefault();
             const f = new FormData(e.target);
@@ -2366,9 +2447,18 @@
             });
             if (!stores.some(function (s) { return s.storeId === storeId; })) storeId = stores[0].storeId;
             select.value = storeId;
+            if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);
+            if (pageParams.get('storeId') !== storeId) {
+                const next = new URLSearchParams(location.search);
+                next.set('storeId', storeId);
+                history.replaceState(null, '', '/tasks?' + next.toString());
+            }
             select.addEventListener('change', function () {
                 storeId = select.value; editing = null; note('', '');
-                history.replaceState(null, '', '/tasks?storeId=' + encodeURIComponent(storeId));
+                if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);
+                const next = new URLSearchParams(location.search);
+                next.set('storeId', storeId);
+                history.replaceState(null, '', '/tasks?' + next.toString());
                 load();
             });
             load();

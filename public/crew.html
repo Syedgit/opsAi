@@ -12,9 +12,9 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/icon-180.png">
     <link rel="icon" type="image/png" href="/icon-192.png">
-    <link rel="stylesheet" href="/app-shell.css?v=12">
+    <link rel="stylesheet" href="/app-shell.css?v=14">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=12"></script>
+    <script src="/app-shell.js?v=19"></script>
     <title>opsAi · Chat</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -177,10 +177,17 @@
             border-radius: 18px 18px 4px 18px;
             max-width: min(560px, 92%);
         }
+        .msg.you .shot {
+            display: block;
+            width: 180px;
+            max-width: 100%;
+            border-radius: 12px;
+            margin-bottom: 6px;
+        }
         .action-card {
             margin-top: 12px;
             background: #fff;
-            border: 1px solid #e7d7b8;
+            border: 1px solid #e2e8f0;
             border-radius: 14px;
             padding: 12px 14px;
             display: grid;
@@ -191,10 +198,33 @@
             font-weight: 700;
             letter-spacing: 0.04em;
             text-transform: uppercase;
-            color: #8a8175;
+            color: #64748b;
         }
         .action-card strong { font-size: 16px; font-weight: 700; color: #1c1917; }
         .action-card .meta { font-size: 13px; color: #57534e; }
+        .day-card .rows { display: grid; gap: 8px; margin-top: 10px; }
+        .day-card .rowline {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 14px;
+            line-height: 1.3;
+            color: #0f172a;
+        }
+        .day-card .rowline span:last-child { font-weight: 700; }
+        .open-picks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 780px; margin: 0 auto 10px; }
+        .open-picks button {
+            display: flex; align-items: flex-start; gap: 10px; text-align: left;
+            background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px;
+            padding: 10px 12px; font: inherit; color: inherit; cursor: pointer;
+        }
+        .open-picks button:hover { background: #fff; border-color: #bbf7d0; }
+        .open-picks button:disabled { opacity: 0.55; cursor: default; }
+        .open-picks strong { display: block; font-size: 13.5px; font-weight: 650; letter-spacing: -0.02em; }
+        .open-picks em { display: block; font-style: normal; font-size: 12px; color: #64748b; line-height: 1.35; margin-top: 2px; }
+        .pick-mark { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+        .pick-mark svg { width: 15px; height: 15px; display: block; }
+        @media (max-width: 640px) { .open-picks { grid-template-columns: 1fr; } }
         .card-actions {
             display: flex;
             gap: 8px;
@@ -343,6 +373,33 @@
             border-color: #166534;
             color: #fff;
         }
+        .photo-pending {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            max-width: 780px;
+            margin: 0 auto 8px;
+        }
+        .photo-pending[hidden] { display: none; }
+        .photo-pending img {
+            width: 72px;
+            height: 72px;
+            object-fit: cover;
+            border-radius: 12px;
+            border: 1px solid #e5e5e5;
+            background: #f4f4f5;
+        }
+        .photo-pending button {
+            width: 22px;
+            height: 22px;
+            border: none;
+            border-radius: 999px;
+            background: #111;
+            color: #fff;
+            cursor: pointer;
+            line-height: 1;
+            padding: 0;
+        }
         .composer-hint {
             text-align: center;
             font-size: 11px;
@@ -377,11 +434,12 @@
 
 <script>
 (function () {
-    let storeId = new URLSearchParams(location.search).get('storeId') || '';
+    let storeId = new URLSearchParams(location.search).get('storeId') || (window.opsai && window.opsai.preferredStore ? window.opsai.preferredStore() : '') || '';
     let board = null;
     let stores = [];
     let dayText = '';
     let recognition = null;
+    let pendingPhoto = null;
     const THREAD = 'supervisor';
     const threads = {};
     var lastAskByThread = {};
@@ -452,7 +510,11 @@
 
     function saveThread(key, list) {
         try {
-            sessionStorage.setItem(storageKey('thread', key), JSON.stringify(list.slice(-40)));
+            const slim = list.slice(-40).map(function (m) {
+                if (!m || !m.photo) return m;
+                return { role: m.role, text: m.text || 'Photo', data: m.data, chip: m.chip };
+            });
+            sessionStorage.setItem(storageKey('thread', key), JSON.stringify(slim));
         } catch (e) { /* ignore */ }
     }
 
@@ -490,6 +552,8 @@
         return n + ' ' + (n === 1 ? one : many);
     }
 
+    let dayData = null;
+
     function dayLines(data, modules) {
         const mods = modules || {};
         const pending = data.pending || 0;
@@ -501,7 +565,7 @@
         else lines.push('Nothing is waiting for OK.');
         if (flagged > 0) lines.push(countLine(flagged, 'confirmed entry is still flagged.', 'confirmed entries are still flagged.'));
         if (mods.money !== false) {
-            lines.push(sales === 0 ? 'No close is confirmed today.' : countLine(sales, 'close is confirmed today.', 'closes are confirmed today.'));
+            lines.push(sales === 0 ? 'No sale is confirmed today.' : countLine(sales, 'sale is confirmed today.', 'sales are confirmed today.'));
             if (invoices > 0) lines.push(countLine(invoices, 'invoice was saved today.', 'invoices were saved today.'));
         }
         if (mods.emailAlerts) lines.push('Email alerts are on.');
@@ -512,13 +576,72 @@
     async function refreshDay() {
         try {
             const res = await fetch('/api/stores/dashboard?storeId=' + encodeURIComponent(storeId), { headers: authHeaders() });
-            if (!res.ok) { dayText = ''; return; }
+            if (!res.ok) { dayText = ''; dayData = null; return; }
             const data = await res.json();
             const store = stores.find(function (s) { return s.storeId === storeId; });
+            dayData = data;
             dayText = dayLines(data, store && store.modules);
         } catch (e) {
             dayText = '';
+            dayData = null;
         }
+    }
+
+    function dayRow(label, value) {
+        return '<div class="rowline"><span>' + esc(label) + '</span><span>' + esc(String(value)) + '</span></div>';
+    }
+
+    function pickMark(bg, ink, path) {
+        return '<span class="pick-mark" style="background:' + bg + ';color:' + ink + '" aria-hidden="true">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></span>';
+    }
+
+    function thisStore() {
+        return stores.find(function (s) { return s.storeId === storeId; }) || null;
+    }
+
+    function openPicks(locked) {
+        const store = thisStore();
+        const shop = !!(store && (store.storeType === 'seven_eleven' || store.storeType === 'convenience' || store.storeType === 'gas_station'));
+        const retailDates = !!(store && store.productDates);
+        const pending = dayData && dayData.pending ? dayData.pending : 0;
+        const flagged = dayData && typeof dayData.needsReview === 'number' ? dayData.needsReview : 0;
+        const picks = [
+            {
+                label: "Yesterday's brief",
+                hint: shop ? 'Yesterday’s sale, who’s on, and what’s due' : 'What came in yesterday and what still needs you',
+                ask: 'What needs attention from yesterday and today?',
+                mark: pickMark('#ecfdf5', '#166534', '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/>'),
+            },
+        ];
+        if (pending > 0) {
+            picks.push({
+                label: 'Waiting for OK',
+                hint: countLine(pending, 'item still needs a yes', 'items still need a yes'),
+                ask: 'What is waiting for OK? List each draft that still needs a yes.',
+                mark: pickMark('#fff7ed', '#c2410c', '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>'),
+            });
+        }
+        if (flagged > 0) {
+            picks.push({
+                label: 'Flagged',
+                hint: countLine(flagged, 'entry to look at', 'entries to look at'),
+                ask: 'What is flagged? List each saved entry that still needs a review.',
+                mark: pickMark('#fef2f2', '#b91c1c', '<path d="M6 4v16"/><path d="M6 5h11l-2 3.5L17 12H6"/>'),
+            });
+        }
+        if (retailDates) {
+            picks.push({
+                label: "What's expiring",
+                hint: 'Dates coming up',
+                ask: 'What is expiring?',
+                mark: pickMark('#eff6ff', '#1d4ed8', '<circle cx="12" cy="12" r="8"/><path d="M12 8v4M12 16h.01"/>'),
+            });
+        }
+        return '<div class="open-picks">' + picks.map(function (pick) {
+            return '<button type="button" data-ask="' + esc(pick.ask) + '" data-label="' + esc(pick.label) + '"' + (locked ? ' disabled' : '') + '>' +
+                pick.mark + '<span><strong>' + esc(pick.label) + '</strong><em>' + esc(pick.hint) + '</em></span></button>';
+        }).join('') + '</div>';
     }
 
     function openingText() {
@@ -562,6 +685,20 @@
         el.style.height = Math.min(160, el.scrollHeight) + 'px';
     }
 
+    function bindPicks() {
+        const box = document.getElementById('openPicks');
+        if (!box || box.dataset.bound) return;
+        box.dataset.bound = '1';
+        box.addEventListener('click', function (e) {
+            const pick = e.target.closest('[data-ask]');
+            if (!pick || pick.disabled) return;
+            const ask = pick.getAttribute('data-ask');
+            const label = pick.getAttribute('data-label') || ask;
+            box.querySelectorAll('[data-ask]').forEach(function (b) { b.disabled = true; });
+            sendQuestion(ask, { label: label, skipPhoto: true });
+        });
+    }
+
     function bindConfirm() {
         const msgs = document.getElementById('messages');
         if (!msgs || msgs.dataset.confirmBound) return;
@@ -571,7 +708,7 @@
             if (!btn || btn.disabled) return;
             msgs.querySelectorAll('[data-confirm]').forEach(function (b) { b.disabled = true; });
             const yes = btn.getAttribute('data-confirm') === 'yes';
-            sendQuestion(yes ? 'yes' : 'no', { label: yes ? 'Save' : 'Cancel' });
+            sendQuestion(yes ? 'yes' : 'no', { label: yes ? 'Save' : 'Cancel', skipPhoto: true });
         });
     }
 
@@ -581,18 +718,107 @@
         if (!ta) return;
         const sync = function () {
             resizeComposer(ta);
-            if (send) send.disabled = !ta.value.trim();
+            if (send) send.disabled = !ta.value.trim() && !pendingPhoto;
         };
         ta.addEventListener('input', sync);
         ta.addEventListener('keydown', function (e) {
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 const form = document.getElementById('crewForm');
-                if (form && ta.value.trim()) form.requestSubmit();
+                if (form && (ta.value.trim() || pendingPhoto)) form.requestSubmit();
             }
         });
         sync();
+        bindPhoto();
+        showPending();
         ta.focus();
+    }
+
+    function showPending() {
+        const box = document.getElementById('crewPhotoPending');
+        const img = document.getElementById('crewPhotoPreview');
+        if (!box || !img) return;
+        if (!pendingPhoto) {
+            box.hidden = true;
+            img.removeAttribute('src');
+        } else {
+            box.hidden = false;
+            img.src = pendingPhoto.dataUrl;
+        }
+        const ta = document.querySelector('#crewForm textarea');
+        const send = document.getElementById('crewSend');
+        if (send) send.disabled = !((ta && ta.value.trim()) || pendingPhoto);
+    }
+
+    function fileToPhoto(file) {
+        return new Promise(function (resolve, reject) {
+            if (!file || !/^image\/(jpeg|png|webp|gif)$/i.test(file.type)) {
+                reject(new Error('Use a JPEG or PNG photo.'));
+                return;
+            }
+            if (file.size > 8 * 1024 * 1024) {
+                reject(new Error('That photo is over 8 MB. Take it a little closer and try again.'));
+                return;
+            }
+            const img = new Image();
+            const url = URL.createObjectURL(file);
+            img.onload = function () {
+                URL.revokeObjectURL(url);
+                const max = 1600;
+                let w = img.width;
+                let h = img.height;
+                if (w > max || h > max) {
+                    const scale = max / Math.max(w, h);
+                    w = Math.round(w * scale);
+                    h = Math.round(h * scale);
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) { reject(new Error('Could not read that photo.')); return; }
+                ctx.drawImage(img, 0, 0, w, h);
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+                const base64 = dataUrl.split(',')[1] || '';
+                if (base64.length < 40 || base64.length > 3000000) {
+                    reject(new Error('That photo is too large to send. Crop in closer on the label.'));
+                    return;
+                }
+                resolve({ dataUrl: dataUrl, base64: base64, mime: 'image/jpeg' });
+            };
+            img.onerror = function () {
+                URL.revokeObjectURL(url);
+                reject(new Error('Could not read that photo.'));
+            };
+            img.src = url;
+        });
+    }
+
+    function bindPhoto() {
+        const btn = document.getElementById('crewPhotoBtn');
+        const input = document.getElementById('crewPhoto');
+        const clear = document.getElementById('crewPhotoClear');
+        if (!btn || !input || btn.dataset.bound) return;
+        btn.dataset.bound = '1';
+        btn.addEventListener('click', function () { input.click(); });
+        input.addEventListener('change', function () {
+            const file = input.files && input.files[0];
+            input.value = '';
+            if (!file) return;
+            fileToPhoto(file).then(function (photo) {
+                pendingPhoto = photo;
+                note('', '');
+                showPending();
+            }).catch(function (err) {
+                note('err', err.message || 'Could not add that photo.');
+            });
+        });
+        if (clear) {
+            clear.addEventListener('click', function () {
+                pendingPhoto = null;
+                showPending();
+            });
+        }
     }
 
     function expenseCard(data) {
@@ -627,19 +853,24 @@
         const msgs = document.getElementById('messages');
         const who = lead();
         if (!msgs) return;
+        const banner =
+            '<div class="msg agent">' +
+            '<div class="avatar">' + esc(initials(who.name)) + '</div>' +
+            '<div class="body">' +
+            '<div class="who-line"><strong>' + esc(who.name || 'opsAi') + '</strong></div>' +
+            (list.length ? '' : '<div class="text">Say it, add a photo, or tap the mic.</div>') +
+            '</div></div>';
+        const picks = document.getElementById('openPicks');
+        const waiting = list.length && list[list.length - 1].text === 'Thinking…';
+        if (picks) picks.innerHTML = openPicks(waiting);
         if (!list.length) {
-            msgs.innerHTML =
-                '<div class="msg agent">' +
-                '<div class="avatar">' + esc(initials(who.name)) + '</div>' +
-                '<div class="body">' +
-                '<div class="who-line"><strong>' + esc(who.name || 'opsAi') + '</strong></div>' +
-                '<div class="text">' + esc(openingText()) + '</div>' +
-                '</div></div>';
+            msgs.innerHTML = banner;
             return;
         }
         msgs.innerHTML = list.map(function (m, i) {
             if (m.role === 'you') {
-                return '<div class="msg you"><div class="text">' + esc(m.text) + '</div></div>';
+                const shot = m.photo ? '<img class="shot" alt="Photo" src="' + m.photo + '">' : '';
+                return '<div class="msg you"><div class="text">' + shot + esc(m.text) + '</div></div>';
             }
             const thinking = m.text === 'Thinking…';
             const last = i === list.length - 1;
@@ -676,18 +907,26 @@
 
         const chatOk = canOwnerChat();
 
-        let html = '<section class="thread"><div class="messages" id="messages"></div><div class="composer-wrap">';
+        let html = '<section class="thread"><div class="messages" id="messages"></div><div class="composer-wrap"><div id="openPicks"></div>';
         if (chatOk) {
             html +=
+                '<div class="photo-pending" id="crewPhotoPending" hidden>' +
+                '<img id="crewPhotoPreview" alt="Label photo">' +
+                '<button type="button" id="crewPhotoClear" aria-label="Remove photo">×</button>' +
+                '</div>' +
                 '<form class="composer" id="crewForm">' +
-                '<textarea name="question" rows="1" maxlength="500" required placeholder="Message ' +
+                '<input type="file" id="crewPhoto" accept="image/jpeg,image/png,image/webp,image/gif" hidden>' +
+                '<button type="button" class="mic" id="crewPhotoBtn" aria-label="Add photo">' +
+                '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 14a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/></svg>' +
+                '</button>' +
+                '<textarea name="question" rows="1" maxlength="500" placeholder="Message ' +
                 esc(who.name || 'Zar') + '…"></textarea>' +
                 '<button type="button" class="mic" id="crewMic" aria-label="Speak" aria-pressed="false">' +
                 '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>' +
                 '</button>' +
                 '<button type="submit" class="send" id="crewSend" disabled aria-label="Send">↑</button>' +
                 '</form>' +
-                '<div class="composer-hint">Type, or tap the mic' +
+                '<div class="composer-hint">Type, add a photo, or tap the mic' +
                 (booksOn() ? '' : ' · <a href="/billing">Pro for books look-ups</a>') +
                 '</div>';
         } else {
@@ -697,21 +936,24 @@
         document.getElementById('app').innerHTML = html;
         renderMessages();
         bindComposer();
+        bindPicks();
         bindMic();
         bindConfirm();
     }
 
-    async function askCrew(question) {
+    async function askCrew(question, photo) {
+        const body = {
+            storeId: storeId,
+            question: question || '',
+            history: historyPayload(),
+            lastAsk: getLastAsk(),
+            agentId: 'supervisor',
+        };
+        if (photo) body.image = { base64: photo.base64, mime: photo.mime };
         const res = await fetch('/api/stores/ask', {
             method: 'POST',
             headers: authHeaders(),
-            body: JSON.stringify({
-                storeId: storeId,
-                question: question,
-                history: historyPayload(),
-                lastAsk: getLastAsk(),
-                agentId: 'supervisor',
-            }),
+            body: JSON.stringify(body),
         });
         if (res.status === 401) { location.href = '/login'; return null; }
         const data = await res.json().catch(function () { return {}; });
@@ -767,7 +1009,7 @@
                 ta.value = (finalText + ' ' + interim).replace(/\s+/g, ' ').trim();
                 resizeComposer(ta);
                 const send = document.getElementById('crewSend');
-                if (send) send.disabled = !ta.value.trim();
+                if (send) send.disabled = !ta.value.trim() && !pendingPhoto;
             };
             rec.onerror = function (ev) {
                 recognition = null;
@@ -801,11 +1043,14 @@
 
     async function sendQuestion(question, opts) {
         const q = String(question || '').trim();
-        if (!q) return;
+        const photo = opts && opts.skipPhoto ? null : pendingPhoto;
+        if (!q && !photo) return;
+        if (photo) pendingPhoto = null;
+        showPending();
         const thread = ensureThread();
         const form = document.getElementById('crewForm');
         const ta = form && form.querySelector('textarea');
-        thread.push({ role: 'you', text: (opts && opts.label) || q });
+        thread.push({ role: 'you', text: (opts && opts.label) || q || 'Photo', photo: photo ? photo.dataUrl : null });
         if (ta) {
             ta.value = '';
             resizeComposer(ta);
@@ -818,7 +1063,7 @@
         const speak = !!(opts && opts.speak);
         let answer = '';
         try {
-            const data = await askCrew(q);
+            const data = await askCrew(q, photo);
             thread.pop();
             answer = data.answer || 'No answer.';
             thread.push({ role: 'agent', text: answer, data: data.context || null });
@@ -837,7 +1082,7 @@
         if (e.target.id !== 'crewForm') return;
         e.preventDefault();
         const f = new FormData(e.target);
-        sendQuestion(f.get('question'));
+        sendQuestion(f.get('question') || '');
     });
 
     const logoutBtn = document.getElementById('logoutBtn');
@@ -868,9 +1113,11 @@
             });
             if (!stores.some(function (s) { return s.storeId === storeId; })) storeId = stores[0].storeId;
             select.value = storeId;
+            if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);
             history.replaceState(null, '', '/crew?storeId=' + encodeURIComponent(storeId));
             select.addEventListener('change', async function () {
                 storeId = select.value;
+                if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);
                 history.replaceState(null, '', '/crew?storeId=' + encodeURIComponent(storeId));
                 note('', '');
                 board = await loadBoard();

@@ -35,6 +35,8 @@ export interface StoreProfile {
   pictureTemplates: PictureTemplate[];
   /** Vendors this store orders from, set at signup (HLA = cigarettes, ABC = drinks, ...). */
   vendors: StoreVendor[];
+  /** Dealer fuel income, in dollars per gallon. Null until the store has a rate. */
+  gallonCommission: number | null;
 }
 
 export type CanonicalLabel = 'card_sales' | 'cash_sales' | 'fuel_sales' | 'payout' | 'ignore';
@@ -64,5 +66,6 @@ export function buildDefaultProfile(input: {
     messageSamples: {},
     pictureTemplates: [],
     vendors: [],
+    gallonCommission: null,
   };
 }

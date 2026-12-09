@@ -1,3 +1,4 @@
+import { commissionForClose, listedSale } from './dealerBooks';
 import { invoiceIsUnpaid, paymentDueReminderDate } from '../tasks/invoiceReminder';
 import {
   applyPayments,
@@ -69,7 +70,15 @@ import { sanitizeNeedsReviewFields } from '../entryReview';
  */
 
 export type PlannedActionType = 'STORE_SALES' | 'INVOICE_EXPENSE' | 'ORDER_REQUEST' | 'UNKNOWN';
-export type EntryKind = 'daily_close' | 'invoice' | 'deposit_receipt' | 'work_schedule' | 'order' | 'fuel_prices';
+export type EntryKind = 'daily_close' | 'invoice' | 'deposit_receipt' | 'work_schedule' | 'order' | 'fuel_prices' | 'record';
+
+const RECORD_PLACE_LABEL: Record<string, string> = {
+  quote: 'Quotes',
+  job: 'Jobs',
+  bill: 'Bills',
+  schedule: 'Schedule',
+  note: 'Notes',
+};
 
 export interface PlannedEntry {
   kind: EntryKind;
@@ -380,6 +389,33 @@ function awaitingTextLines(report: DailyCloseReport, storeName: string, warning:
 
 type CloseView = { fromText: boolean; posFuelSales: number | null };
 
+/** Same figures as the Sales page: gallons, commission, credit, cash, store cash, store credit, deposit. */
+function saleReceiptLines(report: DailyCloseReport, perGallon: number | null): string[] {
+  const payload: Record<string, unknown> = {
+    cash: report.cashSales,
+    card: report.cardSales,
+    gallons: report.fuelGallons,
+    deposit: report.reportedDeposit,
+    report,
+  };
+  const sale = listedSale(payload);
+  const commission = commissionForClose(payload, perGallon);
+  const gallons =
+    report.fuelGallons == null
+      ? null
+      : `Gallons: ${report.fuelGallons.toLocaleString('en-US', { maximumFractionDigits: 3 })}`;
+  const lines = [
+    gallons,
+    commission != null ? `Commission: ${formatMoney(commission)}` : null,
+    sale.credit != null ? `Credit: ${formatMoney(sale.credit)}` : null,
+    sale.cash != null ? `Cash: ${formatMoney(sale.cash)}` : null,
+    sale.storeCash != null ? `Store cash: ${formatMoney(sale.storeCash)}` : null,
+    sale.storeCredit != null ? `Store credit: ${formatMoney(sale.storeCredit)}` : null,
+    sale.deposit != null ? `Deposit: ${formatMoney(sale.deposit)}` : null,
+  ];
+  return lines.filter((line): line is string => Boolean(line));
+}
+
 /** From typed text, "Gas" is pump cash; the POS fuel total is shown apart, for information. */
 function closeView(text: DailyCloseReport | null | undefined, photo: DailyCloseReport | null | undefined): CloseView {
   return {
@@ -393,8 +429,9 @@ function dailyCloseLines(
   storeName: string,
   checks: Check[],
   extraTill: Array<{ label: string; amount: number }> = [],
-  view: CloseView = { fromText: false, posFuelSales: null },
-  pageRoles: string[] = []
+  _view: CloseView = { fromText: false, posFuelSales: null },
+  pageRoles: string[] = [],
+  perGallon: number | null = null
 ): string[] {
   const lines = [`🧾 ${storeName} · ${dateLabel(report.reportDate)}`];
   const pageLabels =
@@ -404,42 +441,7 @@ function dailyCloseLines(
   if (pageLabels.length > 0) {
     lines.push(`Pages: ${pageLabels.join(' · ')}`);
   }
-
-  if (view.fromText) {
-    if (report.cardSales != null) lines.push(`Store credit: ${formatMoney(report.cardSales)}`);
-    if (report.cashSales != null) lines.push(`Store cash: ${formatMoney(report.cashSales)}`);
-    if (report.fuelSales != null) lines.push(`Gas cash: ${formatMoney(report.fuelSales)}`);
-    const pos: string[] = [];
-    if (report.fuelGallons != null) pos.push(`Gallons ${report.fuelGallons.toLocaleString('en-US', { maximumFractionDigits: 3 })}`);
-    if (view.posFuelSales != null) pos.push(`fuel sales ${formatMoney(view.posFuelSales)}`);
-    if (pos.length > 0) lines.push(`POS: ${pos.join(' · ')}`);
-    if (report.payouts.length > 0) {
-      lines.push(`Paid out: ${report.payouts.map((p) => `${p.label} ${formatMoney(p.amount)}`).join(', ')}`);
-    }
-    if (extraTill.length > 0) {
-      lines.push(`Till cash already out: ${extraTill.map((p) => `${p.label} ${formatMoney(p.amount)}`).join(', ')}`);
-    }
-    if (report.reportedDeposit != null) lines.push(`Deposit: ${formatMoney(report.reportedDeposit)}`);
-    for (const check of checks) {
-      const line = checkLine(check);
-      if (line) lines.push(line);
-    }
-    return lines;
-  }
-
-  const gas = (report.fuelSales ?? 0) > 0 || report.fuelGallons != null;
-  if (report.fuelGallons != null) {
-    lines.push(`Gallons: ${report.fuelGallons.toLocaleString('en-US', { maximumFractionDigits: 3 })}`);
-  }
-  if (gas && report.fuelSales != null) lines.push(`Gas sales: ${formatMoney(report.fuelSales)}`);
-  if (report.cashSales != null) lines.push(`Cash: ${formatMoney(report.cashSales)}`);
-  if (gas) {
-    const nonFuel = report.cardSales ?? report.storeSalesTotal;
-    if (nonFuel != null) lines.push(`Non-fuel (card/credit): ${formatMoney(nonFuel)}`);
-  } else {
-    if (report.cardSales != null) lines.push(`Card: ${formatMoney(report.cardSales)}`);
-    if (report.storeSalesTotal != null) lines.push(`Total: ${formatMoney(report.storeSalesTotal)}`);
-  }
+  lines.push(...saleReceiptLines(report, perGallon));
 
   if (report.payouts.length > 0) {
     lines.push(`Paid out: ${report.payouts.map((p) => `${p.label} ${formatMoney(p.amount)}`).join(', ')}`);
@@ -447,7 +449,6 @@ function dailyCloseLines(
   if (extraTill.length > 0) {
     lines.push(`Till cash already out: ${extraTill.map((p) => `${p.label} ${formatMoney(p.amount)}`).join(', ')}`);
   }
-  if (report.reportedDeposit != null) lines.push(`Deposit: ${formatMoney(report.reportedDeposit)}`);
 
   for (const check of checks) {
     const line = checkLine(check);
@@ -751,7 +752,8 @@ export function planUnderstanding(understanding: Understanding, ctx: PlanContext
               checks,
               extraTill,
               closeView(textReport, photoReport),
-              pageRoles
+              pageRoles,
+              store.profile?.gallonCommission ?? null
             );
         return {
           kind: 'daily_close',
@@ -972,6 +974,47 @@ export function planUnderstanding(understanding: Understanding, ctx: PlanContext
       return { entries: [], notice: lines.join('\n'), equipment: issue };
     }
 
+    case 'record': {
+      const rec = understanding.record;
+      const store = resolveStore(null, ctx);
+      const place = RECORD_PLACE_LABEL[rec.place] || 'Notes';
+      const lines = [
+        `📥 ${place} · ${rec.title}`,
+        rec.party ? `From ${rec.party}` : '',
+        rec.summary,
+        rec.amount != null ? `Amount ${formatMoney(rec.amount)}` : '',
+        rec.when ? `Date ${rec.when}` : '',
+        `I'll keep this under ${place}.`,
+      ].filter((line) => line.length > 0);
+      const checks = store.warning ? [store.warning] : [];
+      return {
+        entries: [
+          {
+            kind: 'record',
+            storeId: store.storeId,
+            storeName: store.storeName,
+            actionType: 'UNKNOWN',
+            payload: {
+              _kind: 'record',
+              place: rec.place,
+              title: rec.title,
+              summary: rec.summary,
+              party: rec.party ?? null,
+              amount: rec.amount ?? null,
+              when: rec.when ?? null,
+              checks,
+              needs_review: cleanReview(understanding.needsReview),
+            },
+            confidence: understanding.confidence,
+            lines,
+            checks,
+          },
+        ],
+        notice: null,
+        equipment: null,
+      };
+    }
+
     case 'unknown':
     default:
       return {
@@ -987,7 +1030,11 @@ export function planUnderstanding(understanding: Understanding, ctx: PlanContext
  * The same summary lines the sender saw for a saved entry, rebuilt from its stored payload
  * (used to show the corrected entry after FIX). Null for entries that predate structured payloads.
  */
-export function describeEntryPayload(payload: Record<string, unknown>, storeName: string): string[] | null {
+export function describeEntryPayload(
+  payload: Record<string, unknown>,
+  storeName: string,
+  perGallon: number | null = null
+): string[] | null {
   const checks = (Array.isArray(payload.checks) ? payload.checks : []) as Check[];
   switch (payload._kind) {
     case 'daily_close': {
@@ -1005,7 +1052,8 @@ export function describeEntryPayload(payload: Record<string, unknown>, storeName
         checks,
         [],
         closeView(open?.textReport, open?.photoReport),
-        roles
+        roles,
+        perGallon
       );
     }
     case 'invoice':
@@ -1031,6 +1079,15 @@ export function describeEntryPayload(payload: Record<string, unknown>, storeName
       const source = payload.source === 'own' ? 'own' : 'competitor';
       return fuelPriceLines(prices, source, storeName, typeof payload.station === 'string' ? payload.station : null, checks);
     }
+    case 'record': {
+      const place = RECORD_PLACE_LABEL[String(payload.place)] || 'Notes';
+      const lines = [`📥 ${place} · ${String(payload.title || 'Saved note')}`];
+      if (typeof payload.party === 'string' && payload.party) lines.push(`From ${payload.party}`);
+      if (typeof payload.summary === 'string' && payload.summary) lines.push(payload.summary);
+      if (typeof payload.amount === 'number') lines.push(`Amount ${formatMoney(payload.amount)}`);
+      if (typeof payload.when === 'string' && payload.when) lines.push(`Date ${payload.when}`);
+      return lines;
+    }
     default:
       return null;
   }
@@ -1054,6 +1111,8 @@ export function formatEntriesReply(all: PlannedEntry[]): string {
       ? orderReplyFooter(entries[0])
       : entries.length === 1 && entries[0].kind === 'fuel_prices'
       ? 'Reply OK to save, FIX regular 4.099, FIX source own, or CANCEL.'
+      : entries.length === 1 && entries[0].kind === 'record'
+      ? `Reply OK to save this under ${RECORD_PLACE_LABEL[String(entries[0].payload.place)] || 'Notes'}, or CANCEL.`
       : entries.length > 1
       ? 'Reply OK to save all, or CANCEL to discard all.'
       : 'Reply OK to save, FIX <field> <value> to correct, or CANCEL.';

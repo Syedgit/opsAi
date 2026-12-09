@@ -18,6 +18,8 @@ export interface PhotoVerdict {
   verdict: Verdict;
   /** One short sentence for the employee. */
   reason: string;
+  /** Set when the task asked for the date printed on a label. */
+  expiresOn?: string;
 }
 
 export interface PhotoCheckInput {
@@ -45,6 +47,7 @@ const SYSTEM_PROMPT = [
   'unclear = too dark, blurry, cropped or far away to tell.',
   'reason = one short plain sentence, 140 characters at most, saying what is missing or wrong, or what you can see. Do not describe or identify people.',
   'If you are unsure, answer "unclear", never "pass".',
+  'When the task asks you to read an expiration date, also include "expiresOn":"YYYY-MM-DD" if a date is clearly printed, or "expiresOn":null if it is not.',
 ].join('\n');
 
 /** Parse the model's reply. Anything that is not a clear verdict is "unclear", never a pass. */
@@ -61,7 +64,10 @@ export function parsePhotoVerdict(raw: string | null | undefined): PhotoVerdict 
   const { verdict, reason } = (json ?? {}) as { verdict?: unknown; reason?: unknown };
   if (verdict !== 'pass' && verdict !== 'fail' && verdict !== 'unclear') return unclear('unreadable answer');
   const text = typeof reason === 'string' ? reason.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
-  return { verdict, reason: text || (verdict === 'pass' ? 'looks right' : verdict === 'fail' ? 'it does not show what the task needs' : 'cannot tell') };
+  const parsed: PhotoVerdict = { verdict, reason: text || (verdict === 'pass' ? 'looks right' : verdict === 'fail' ? 'it does not show what the task needs' : 'cannot tell') };
+  const expiresOn = (json as { expiresOn?: unknown }).expiresOn;
+  if (typeof expiresOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(expiresOn)) parsed.expiresOn = expiresOn;
+  return parsed;
 }
 
 interface ChatClientLike {
@@ -89,7 +95,13 @@ export function createPhotoChecker(overrides?: { client?: ChatClientLike; model?
 
   return {
     async check(input: PhotoCheckInput): Promise<PhotoVerdict> {
-      const task = [`Task: ${input.title}`, input.instructions ? `Instructions: ${input.instructions}` : '', `The photo must show: ${input.expectation}`].filter(Boolean).join('\n');
+      const readDate = /expiration date/i.test(input.expectation);
+      const task = [
+        `Task: ${input.title}`,
+        input.instructions ? `Instructions: ${input.instructions}` : '',
+        `The photo must show: ${input.expectation}`,
+        readDate ? 'Read the expiration date printed on the label and return it as expiresOn.' : '',
+      ].filter(Boolean).join('\n');
       try {
         const response = await chat.chat.completions.create({
           model,

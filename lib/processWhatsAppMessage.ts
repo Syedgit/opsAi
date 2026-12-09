@@ -18,6 +18,7 @@ import { routeIntent } from './understanding/intent';
 import { isWhereSavedQuestion, whereSavedReply } from './understanding/gate';
 import { isSheetConnected } from './googleSheetsRows';
 import { tryTaskEvidence } from './tasks/evidence';
+import { answerLabelMessage } from './tasks/productLabels';
 import { tryWhatsAppAiChat } from './aiChatAsk';
 import { checkAiBudget } from './understanding/budget';
 import { logApp, logAppError, maskPhone, serializeError } from './requestLog';
@@ -274,7 +275,22 @@ async function handleInboundWhatsApp(
     }
   }
 
-  // Owner/manager 1:1 AI chat (Books + connectors) — same tools as Crew. Not the store group.
+  // A dated product label, from the app chat or from staff on WhatsApp. Enjoy by, use by, and expire by all set the reminder.
+  if (text) {
+    try {
+      const labelAnswer = await answerLabelMessage(prisma, storeId, text);
+      if (labelAnswer) {
+        logWaPath({ messageId, from, storeId, path: 'product_label' });
+        await sendWhatsAppMessage(prisma, phoneE164, labelAnswer, storeId);
+        await updateMessageLog(prisma, messageId, { classification: 'PRODUCT_LABEL', processed: true, storeId });
+        return;
+      }
+    } catch (error) {
+      logAppError('wa.product_label', { messageId, ...serializeError(error) });
+    }
+  }
+
+  // Owner/manager question, in a private chat or the store group. A photo or a filing stays on the ops path.
   if (text && !mediaId && !input.groupId) {
     try {
       const chat = await tryWhatsAppAiChat(prisma, {

@@ -235,8 +235,8 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('dueDate');
     expect(prompt).toContain('Pay by');
     expect(prompt).toContain('"kind":"order"');
-    expect(prompt).toContain('handwritten "store sales" notebook');
-    expect(prompt).toContain('inside shop (cigarettes, drinks, snacks)');
+    expect(prompt).toContain('handwritten store-sales notebook');
+    expect(prompt).toContain('GAS = fuelGallons');
     expect(prompt).toContain('that page is the document');
     expect(prompt).toContain('footer totals only');
     expect(prompt).toContain('do not list those product lines as an order');
@@ -287,7 +287,7 @@ describe('buildSystemPrompt', () => {
       NOW,
     );
     expect(prompt).toContain("this store's document maps are the source of truth");
-    expect(prompt).toContain('picture map "Exxon Store Close (fuel page)"');
+    expect(prompt).toContain('picture map id="pic_exxon" title="Exxon Store Close (fuel page)"');
     expect(prompt).toContain('take "Total Fuel Sales" as fuelSales');
     expect(prompt).toContain('Owner note: Fuel is Total Fuel Sales.');
   });

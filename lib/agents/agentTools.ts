@@ -9,6 +9,7 @@ import { addDaysLocal, localDateString } from '../tasks/time';
 import { evaluateArithmetic } from './calc';
 import { GROUP_KEYS, RECORD_SETS, queryRecords } from './records';
 import { TASK_CATEGORY_IDS, getPriorities, listTasks, saveTask, setPriorities, setShift, setTaskAlerts } from './setupTools';
+import { answerLabelMessage } from '../tasks/productLabels';
 import {
   changeIdOf,
   listPeople,
@@ -39,6 +40,8 @@ export type AgentToolName =
   | 'set_shift'
   | 'list_tasks'
   | 'save_task'
+  | 'record_product_label'
+  | 'list_product_labels'
   | 'set_task_alerts'
   | 'get_priorities'
   | 'set_priorities'
@@ -68,6 +71,8 @@ const GATE: Record<AgentToolName, CrewToolId | null> = {
   set_shift: null,
   list_tasks: null,
   save_task: null,
+  record_product_label: null,
+  list_product_labels: null,
   set_task_alerts: null,
   get_priorities: null,
   set_priorities: null,
@@ -92,7 +97,7 @@ const DEFS: AgentToolDef[] = [
     function: {
       name: 'get_sales_report',
       description:
-        'Confirmed books for any date range up to 92 days: sales, cash, card, gas, buying (vendor bills), expenses (till cash plus recorded costs such as rent and electric), deposits, and net income (sales − bills − expenses). Use for how the business did, P&L, profit, or net income, for one day (from = to), a week, a month, or a comparison (call once per period).',
+        'Confirmed books for a date range, including year to date (from January 1): sales (credit + cash on hand), gallons, commission, buying (vendor bills), expenses, deposits, and net income (sales + commission − bills − expenses). Use for how the business did, profit, commission, or net income.',
       parameters: { type: 'object', properties: dateRange, required: ['from', 'to'], additionalProperties: false },
     },
   },
@@ -146,7 +151,7 @@ const DEFS: AgentToolDef[] = [
     function: {
       name: 'get_today_followups',
       description:
-        'What needs attention now: open or overdue tasks, bills due soon, who is on today, a missing close for yesterday.',
+        'What needs attention now: overdue tasks, bills due soon, who is on today, a missing close for yesterday, drafts waiting for OK (waitingForOk), and saved entries flagged for review (flagged). List waitingForOk when they ask what is waiting for OK. List flagged when they ask what is flagged. An empty checklist is not “nothing waiting”.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
     },
   },
@@ -249,6 +254,31 @@ const DEFS: AgentToolDef[] = [
         },
         additionalProperties: false,
       },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'record_product_label',
+      description:
+        'Save a product date label. Enjoy by, use by, expire by, best by, and sell by all count; the Prepared time does not. The flavor name is the product: the same name updates that date, and a new name is added with a reminder 4 hours before it expires. Works for any product, known or not.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Flavor or product name printed on the sticker, such as Franke gallon milk or Chili bag.' },
+          expires_on: { type: 'string', description: 'Enjoy by, use by, or expire by date. YYYY-MM-DD or a date like 12/18. Not the Prepared time.' },
+        },
+        required: ['name', 'expires_on'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_product_labels',
+      description: 'Dated product labels still ahead, and which ones expire today.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
     },
   },
   {
@@ -491,6 +521,8 @@ async function salesReport(prisma: PrismaClient, storeId: string, args: Record<s
       sales: d.sales,
       cash: d.cash,
       card: d.card,
+      gallons: d.gallons,
+      commission: d.commission,
       gas: d.fuel,
       buying: d.buying,
       expenses: d.expenses,
@@ -616,6 +648,17 @@ export function createToolExecutor(
         } catch (error) {
           return { data: { error: error instanceof Error ? error.message : 'Could not read records' } };
         }
+      case 'record_product_label': {
+        const name = str(args.name);
+        const expiresOn = str(args.expires_on);
+        if (!name || !expiresOn) return { data: { error: 'Need the product name and the date on the label.' } };
+        const answer = await answerLabelMessage(prisma, storeId, `${name} expire ${expiresOn}`);
+        return { data: { saved: true, answer: answer || 'Send the product and the date on the label.' } };
+      }
+      case 'list_product_labels': {
+        const answer = await answerLabelMessage(prisma, storeId, 'what is expiring');
+        return { data: { answer: answer || 'No dated labels are on file.' } };
+      }
       case 'set_shift':
       case 'list_tasks':
       case 'save_task':

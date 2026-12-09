@@ -1,4 +1,4 @@
-import { dashboardModules, isDeskBusiness } from '../businessProfile';
+import { dashboardModules, isDeskBusiness, tracksProductDates } from '../businessProfile';
 
 describe('dashboard by business type', () => {
   it('hides cash-register tabs for an office, shipping counter, or real-estate team', () => {
@@ -37,6 +37,19 @@ describe('dashboard by business type', () => {
     expect(dashboardModules('real_estate').vendors).toBe(false);
     expect(dashboardModules('office').vendors).toBe(false);
     expect(dashboardModules('appointments').vendors).toBe(false);
+  });
+
+  it('offers product dates only on a shop, not a daycare, UPS counter, or desk', () => {
+    expect(tracksProductDates('seven_eleven')).toBe(true);
+    expect(tracksProductDates('convenience')).toBe(true);
+    expect(tracksProductDates('gas_station')).toBe(true);
+    expect(tracksProductDates(null)).toBe(false);
+    expect(tracksProductDates('shipping')).toBe(false);
+    expect(tracksProductDates('office')).toBe(false);
+    expect(tracksProductDates('real_estate')).toBe(false);
+    expect(tracksProductDates('appointments')).toBe(false);
+    expect(tracksProductDates('personal')).toBe(false);
+    expect(tracksProductDates('other')).toBe(false);
   });
 
   it('keeps sales and invoices for a shop or gas station', () => {

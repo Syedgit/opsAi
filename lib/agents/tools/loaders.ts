@@ -16,6 +16,10 @@ import {
   weekContainsDate,
 } from '../../understanding/schedule';
 import { localDateString } from '../../tasks/time';
+import { entryReview } from '../../entryReview';
+import { tracksProductDates } from '../../businessProfile';
+import { readStoredSetup } from '../../tasks/storeSetup';
+import { attentionLine } from '../attentionLines';
 import { addGmailOwnerRule, getGmailPublicStatus } from '../../gmail/connection';
 import { parseGmailAlertRoute } from '../../gmail/rules';
 import { taskAlertsEnabled } from '../../notify/channels';
@@ -531,9 +535,10 @@ async function loadOpsTodayFacts(
 ): Promise<ToolFactsResult> {
   const store = await prisma.storeConfig.findUnique({
     where: { storeId },
-    select: { timezone: true },
+    select: { timezone: true, setupJson: true },
   });
   const timeZone = store?.timezone?.trim() || 'America/New_York';
+  const retailDates = tracksProductDates(readStoredSetup(store?.setupJson)?.storeType ?? null);
   const today = localDateString(new Date(), timeZone);
   const yesterday = addUtcDays(today, -1);
   const now = new Date();
@@ -568,10 +573,34 @@ async function loadOpsTodayFacts(
     .sort((a, b) => String(a.due).localeCompare(String(b.due)))
     .slice(0, 6);
 
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const [waitingRows, waitingCount, recentConfirmed] = await Promise.all([
+    prisma.pendingActions.findMany({
+      where: { storeId, status: 'PENDING' },
+      select: { type: true, payloadJson: true },
+      orderBy: { createdAt: 'desc' },
+      take: 8,
+    }),
+    prisma.pendingActions.count({ where: { storeId, status: 'PENDING' } }),
+    prisma.pendingActions.findMany({
+      where: { storeId, status: 'CONFIRMED', createdAt: { gte: monthStart } },
+      select: { type: true, payloadJson: true, confidence: true },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    }),
+  ]);
+  const waitingForOk = waitingRows.map((row) => attentionLine(row));
+  const flaggedRows = recentConfirmed
+    .map((row) => ({ row, review: entryReview(row.payloadJson, row.confidence) }))
+    .filter((item) => item.review.hasIssues);
+  const flagged = flaggedRows.slice(0, 8).map((item) =>
+    attentionLine({ ...item.row, note: item.review.messages.slice(0, 2).join('; ') })
+  );
+
   const onToday = await whoWorkedOnDate(prisma, storeId, today);
-  const weekReport = await loadStoreReport(prisma, storeId, { period: 'week' });
+  const weekReport = retailDates ? await loadStoreReport(prisma, storeId, { period: 'week' }) : null;
   let yesterdayCloseMissing = false;
-  if (!('error' in weekReport)) {
+  if (weekReport && !('error' in weekReport)) {
     const day = weekReport.days.find((d) => d.day === yesterday);
     yesterdayCloseMissing = !day || day.closes === 0;
   }
@@ -610,13 +639,19 @@ async function loadOpsTodayFacts(
   if (yesterdayCloseMissing) {
     lines.push(`Yesterday’s close (${yesterday}) is not on the books yet.`);
   }
-  if (
-    !overdueTasks.length &&
-    !dueTodayTasks.length &&
-    !billsDueSoon.length &&
-    !yesterdayCloseMissing
-  ) {
-    lines.push('Nothing urgent flagged from confirmed data right now.');
+  if (waitingCount > 0) {
+    lines.push(`Waiting for OK (${waitingCount}):`);
+    for (const line of waitingForOk) lines.push(`• ${line}`);
+    if (waitingCount > waitingForOk.length) lines.push(`• and ${waitingCount - waitingForOk.length} more`);
+  } else {
+    lines.push('Nothing is waiting for OK.');
+  }
+  if (flaggedRows.length > 0) {
+    lines.push(`Flagged (${flaggedRows.length}):`);
+    for (const line of flagged) lines.push(`• ${line}`);
+    if (flaggedRows.length > flagged.length) lines.push(`• and ${flaggedRows.length - flagged.length} more`);
+  } else {
+    lines.push('Nothing is flagged.');
   }
 
   return {
@@ -634,6 +669,11 @@ async function loadOpsTodayFacts(
       billsDueSoon,
       onToday: onToday.people,
       yesterdayCloseMissing,
+      retailDates,
+      waitingForOkCount: waitingCount,
+      waitingForOk,
+      flaggedCount: flaggedRows.length,
+      flagged,
     },
     fallback: lines.join('\n'),
   };

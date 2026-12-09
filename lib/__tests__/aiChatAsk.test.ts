@@ -208,14 +208,24 @@ describe('tryWhatsAppAiChat', () => {
     } as any;
   }
 
-  it('skips groups, media, staff, and unenrolled stores', async () => {
+  it('answers an owner question in the store group, and skips media and staff', async () => {
     const prisma = prismaStub({ role: 'OWNER', enrolled: true });
+    const group = await tryWhatsAppAiChat(prisma, {
+      phoneE164: '+15551111111',
+      storeId: 'S001',
+      text: 'How is standing?',
+      groupId: 'g1',
+      classify: async () => ({ topic: 'standing', period: 'month', vendor: null, clarifyPrompt: null }),
+      summarize: async () => 'Standing for the month.',
+    });
+    expect(group.handled).toBe(true);
+
     expect(
       await tryWhatsAppAiChat(prisma, {
         phoneE164: '+15551111111',
         storeId: 'S001',
         text: 'How is standing?',
-        groupId: 'g1',
+        hasMedia: true,
       })
     ).toEqual({ handled: false });
 

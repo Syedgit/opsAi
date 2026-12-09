@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { describeEntryPayload } from './plan';
+import { parseStoredProfile } from './profileStore';
 import { sendWhatsAppMessage } from '../whatsappMessaging';
 
 /** Photos wait this long for the store's daily text (10 PM close → about noon the next day). */
@@ -11,7 +12,7 @@ export const AWAIT_TEXT_HOURS = 14;
  */
 export async function releaseAwaitingCloses(
   prisma: PrismaClient,
-  store: { storeId: string; storeName: string },
+  store: { storeId: string; storeName: string; profileJson?: unknown },
   now: Date
 ): Promise<number> {
   const cutoff = new Date(now.getTime() - AWAIT_TEXT_HOURS * 60 * 60 * 1000);
@@ -27,7 +28,7 @@ export async function releaseAwaitingCloses(
   let released = 0;
   for (const row of rows) {
     const { awaiting_text: _waiting, ...payload } = (row.payloadJson ?? {}) as Record<string, unknown>;
-    const lines = describeEntryPayload(payload, store.storeName) ?? [`🧾 ${store.storeName}`];
+    const lines = describeEntryPayload(payload, store.storeName, parseStoredProfile(store.profileJson).gallonCommission) ?? [`🧾 ${store.storeName}`];
     await prisma.pendingActions.update({
       where: { actionId: row.actionId },
       data: {

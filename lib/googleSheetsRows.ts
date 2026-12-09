@@ -225,6 +225,28 @@ export function rowsForConfirmedAction(
     return out;
   }
 
+  if (payload._kind === 'record') {
+    const day = str(payload.when || savedAt.slice(0, 10));
+    const month = monthTab(day, savedAt);
+    out.push({
+      tab: `${month} Inbox`,
+      headers: ['Date', 'Store', 'Store ID', 'Place', 'Title', 'From', 'Amount', 'Summary', 'Flags', 'Saved at'],
+      row: [
+        day,
+        storeName,
+        storeId,
+        str(payload.place),
+        str(payload.title),
+        str(payload.party),
+        payload.amount == null ? '' : num(payload.amount),
+        str(payload.summary),
+        flag,
+        savedAt,
+      ],
+    });
+    return out;
+  }
+
   if (type === 'ORDER_REQUEST' || payload._kind === 'order') {
     const day = savedAt.slice(0, 10);
     const month = monthTab(day, savedAt);

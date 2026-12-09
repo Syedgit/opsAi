@@ -56,6 +56,14 @@ export function isDeskBusiness(storeType: StoreType | null | undefined): boolean
   return Boolean(storeType && DESK.includes(storeType));
 }
 
+/** Dated stickers (enjoy by / use by). A shop stocks them. A daycare, UPS counter, office, or salon does not. */
+const PRODUCT_DATE_TYPES: StoreType[] = ['seven_eleven', 'convenience', 'gas_station'];
+
+export function tracksProductDates(storeType: StoreType | null | undefined): boolean {
+  if (!storeType) return false;
+  return PRODUCT_DATE_TYPES.includes(storeType);
+}
+
 /** True when onboarding should ask for HLA-style vendors or a close/invoice sample. */
 export function needsShopOnboarding(modules: Pick<DashboardModules, 'vendors' | 'samples'>): boolean {
   return modules.vendors === true || modules.samples === true;

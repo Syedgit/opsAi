@@ -10,9 +10,9 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/icon-180.png">
     <link rel="icon" type="image/png" href="/icon-192.png">
-    <link rel="stylesheet" href="/app-shell.css?v=12">
+    <link rel="stylesheet" href="/app-shell.css?v=14">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=12"></script>
+    <script src="/app-shell.js?v=19"></script>
     <title>opsAi · More</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -92,7 +92,7 @@
     <main id="app"><div class="empty">Loading…</div></main>
 <script>
 (function () {
-    let storeId = new URLSearchParams(location.search).get('storeId') || '';
+    let storeId = new URLSearchParams(location.search).get('storeId') || (window.opsai && window.opsai.preferredStore ? window.opsai.preferredStore() : '') || '';
     let account = null;
 
     function q() {
@@ -154,29 +154,22 @@
     }
 
     function render() {
-        var html = '<p class="desk-hint">Day-to-day work is chat. This page is profile and rare setup.</p>';
-        html += '<p class="lead">Talk to Zar first — agents work in the thread.</p>';
+        var html = '<p class="desk-hint">Today, chat, sales, and finances. Setup lives under the business name.</p>';
+        html += '<p class="lead">Signed in as <strong>' + String(signedInLabel()).replace(/</g, '') + '</strong></p>';
 
         html += '<div class="card">';
+        html += '<a href="/today' + q() + '"><span class="ico">☀</span><div class="meta"><strong>Today</strong><span>What is due</span></div><span class="chev">›</span></a>';
         html += '<a href="/crew' + q() + '"><span class="ico">◎</span><div class="meta"><strong>Chat</strong><span>Talk to your agent</span></div><span class="chev">›</span></a>';
+        html += '<a href="/dashboard' + q() + (q() ? '&' : '?') + 'page=sales"><span class="ico">☰</span><div class="meta"><strong>Sales</strong><span>Daily sales and inbox</span></div><span class="chev">›</span></a>';
+        html += '<a href="/dashboard' + q() + (q() ? '&' : '?') + 'page=invoices"><span class="ico">$</span><div class="meta"><strong>Finances</strong><span>Invoices, expenses, reports</span></div><span class="chev">›</span></a>';
         html += '</div>';
 
         html += '<div class="card">';
         html += '<div class="acct" style="padding:14px 16px 10px;border-bottom:1px solid var(--border, #e5e5e5);">';
-        html += '<h2 style="margin:0 0 4px;font-size:15px;">Profile</h2>';
-        html += '<p style="margin:0;font-size:14px;">Signed in as <strong>' + String(signedInLabel()).replace(/</g, '') + '</strong></p>';
-        if (account && account.email && account.phoneE164) {
-            html += '<p class="muted" style="margin:4px 0 0;font-size:13px;">WhatsApp ' + String(account.phoneE164).replace(/</g, '') + '</p>';
-        }
+        html += '<h2 style="margin:0 0 4px;font-size:15px;">Admin</h2>';
+        html += '<p style="margin:0;font-size:14px;">Hours, people, reminders, tools, and the plan.</p>';
         html += '</div>';
-        html += '<a href="/tasks' + q() + '&view=setup"><span class="ico">⚙️</span><div class="meta"><strong>Business admin</strong><span>People, hours, tools, reminders</span></div><span class="chev">›</span></a>';
-        html += '<a href="/tasks' + q() + '&view=setup&panel=admin-crew"><span class="ico">◈</span><div class="meta"><strong>Agent setup</strong><span>Name, capabilities, tools</span></div><span class="chev">›</span></a>';
-        html += '<a href="/billing"><span class="ico">💳</span><div class="meta"><strong>Billing</strong><span>Plan and usage</span></div><span class="chev">›</span></a>';
-        html += '</div>';
-
-        html += '<div class="card">';
-        html += '<a href="/tasks' + q() + '"><span class="ico">☰</span><div class="meta"><strong>Tasks &amp; alerts</strong><span>Open work and proof</span></div><span class="chev">›</span></a>';
-        html += '<a href="/dashboard' + q() + '"><span class="ico">📈</span><div class="meta"><strong>Reports</strong><span>Closes, invoices, standing</span></div><span class="chev">›</span></a>';
+        html += '<a href="/tasks' + q() + (q() ? '&' : '?') + 'view=setup"><span class="ico">⚙</span><div class="meta"><strong>Admin</strong><span>Configuration for this business</span></div><span class="chev">›</span></a>';
         html += '</div><div class="card">';
         if (account && account.canAddDesktopLogin) {
             html += '<div class="acct"><h2>Desktop login</h2>';
@@ -231,8 +224,11 @@
             });
             if (!stores.some(function (s) { return s.storeId === storeId; })) storeId = stores[0].storeId;
             select.value = storeId;
+            if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);
+            history.replaceState(null, '', '/more?storeId=' + encodeURIComponent(storeId));
             select.addEventListener('change', function () {
                 storeId = select.value;
+                if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);
                 history.replaceState(null, '', '/more?storeId=' + encodeURIComponent(storeId));
                 render();
                 // Refresh tab bar links with new storeId

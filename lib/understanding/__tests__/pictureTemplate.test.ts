@@ -24,7 +24,7 @@ describe('picture templates', () => {
     expect(started?.fields.map((f) => [f.label, f.purpose])).toEqual([
       ['Store Credit', 'store_credit'],
       ['Store Cash', 'cash'],
-      ['Gas', 'fuel'],
+      ['Gas', 'gallons'],
       ['ATM / named paid-out', 'payout'],
       ['Total', 'inside_total'],
       ['Net cash', 'day_total'],
@@ -41,8 +41,8 @@ describe('picture templates', () => {
   it('starts from the Exxon Store Close preset', () => {
     const started = templateFromPreset('exxon_store_close');
     expect(started?.fields.map((f) => [f.label, f.purpose])).toEqual([
-      ['Total Fuel Sales', 'fuel'],
-      ['Volume on Total Fuel Sales', 'gallons'],
+      ['Total Fuel Sales', 'gallons'],
+      ['Volume on the fuel total row', 'gallons'],
       ['Total Non Fuel Sales', 'store_credit'],
       ['Grand Total Store Sales Reading', 'ignore'],
     ]);

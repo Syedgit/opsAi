@@ -26,6 +26,7 @@ describe('parseStoredProfile', () => {
       messageSamples: {},
       pictureTemplates: [],
       vendors: [],
+      gallonCommission: null,
     });
   });
 

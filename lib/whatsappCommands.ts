@@ -24,7 +24,7 @@ import {
   summaryKindForStore,
 } from './understanding/daySummary';
 import { formatBagLine, formatSlipResult, isDepositStoreType, loadDepositBag } from './understanding/depositDue';
-import { DepositRuleSchema, clearDepositRule, saveDepositRule } from './understanding/profileStore';
+import { DepositRuleSchema, clearDepositRule, parseStoredProfile, saveDepositRule } from './understanding/profileStore';
 import { loadStoreProfiles } from './understanding/storeProfiles';
 import { completeOpenFuelPriceTask, describeOpenTasks } from './tasks/evidence';
 import { describeOpenBills, formatInvoiceDay, loadOpenInvoices, scheduleInvoicePaymentReminder } from './tasks/invoiceReminder';
@@ -84,11 +84,11 @@ export async function handleWhatsAppCommand(
     case 'STOP':
       return handleStop(prisma, phoneE164);
     case 'OK':
-      return handleOK(prisma, phoneE164, extra.groupId ?? null);
+      return confirmLatestReport(prisma, phoneE164, extra.groupId ?? null);
     case 'CANCEL':
-      return handleCancel(prisma, phoneE164);
+      return cancelLatestReport(prisma, phoneE164);
     case 'FIX':
-      return handleFix(prisma, phoneE164, parts.slice(1));
+      return correctLatestReport(prisma, phoneE164, parts.slice(1));
     case 'STATUS':
       return handleStatus(prisma, phoneE164);
     case 'TODAY':
@@ -121,7 +121,7 @@ function sourceGroupId(payload: Record<string, unknown> | null, inboundGroupId?:
   return fromPayload || inbound || null;
 }
 
-async function handleOK(prisma: PrismaClient, phoneE164: string, inboundGroupId?: string | null): Promise<CommandResult> {
+export async function confirmLatestReport(prisma: PrismaClient, phoneE164: string, inboundGroupId?: string | null): Promise<CommandResult> {
   const batch = await getLatestPendingBatch(prisma, phoneE164);
   if (batch.length === 0) {
     // Also the answer to the welcome template ("Reply OK to confirm").
@@ -560,7 +560,7 @@ async function maybeDepositBagNote(
   }
 }
 
-async function handleCancel(prisma: PrismaClient, phoneE164: string): Promise<CommandResult> {
+export async function cancelLatestReport(prisma: PrismaClient, phoneE164: string): Promise<CommandResult> {
   const batch = await getLatestPendingBatch(prisma, phoneE164);
   if (batch.length === 0) {
     return { success: false, message: 'No pending action found.' };
@@ -575,7 +575,7 @@ async function handleCancel(prisma: PrismaClient, phoneE164: string): Promise<Co
   };
 }
 
-async function handleFix(
+export async function correctLatestReport(
   prisma: PrismaClient,
   phoneE164: string,
   args: string[]
@@ -610,8 +610,15 @@ async function handleFix(
       where: { actionId: pending.actionId },
       data: { payloadJson: fixed.payload as object },
     });
-    const store = await prisma.storeConfig.findUnique({ where: { storeId: pending.storeId }, select: { storeName: true } });
-    const summary = describeEntryPayload(fixed.payload, store?.storeName ?? pending.storeId);
+    const store = await prisma.storeConfig.findUnique({
+      where: { storeId: pending.storeId },
+      select: { storeName: true, profileJson: true },
+    });
+    const summary = describeEntryPayload(
+      fixed.payload,
+      store?.storeName ?? pending.storeId,
+      parseStoredProfile(store?.profileJson).gallonCommission
+    );
     // Show the corrected entry so the owner can see the fix took; fall back to warnings alone for old-format entries.
     const warnings = summary
       ? ['', ...summary, '']

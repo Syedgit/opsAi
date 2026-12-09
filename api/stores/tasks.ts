@@ -23,6 +23,7 @@ import {
   applyStoredProfile,
   deletePictureTemplate,
   parseStoredProfile,
+  saveGallonCommission,
   saveMessageSamples,
   savePictureTemplate,
   saveVendors,
@@ -94,6 +95,10 @@ const BodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('test_whatsapp_alert') }),
   // Store setup: shifts, hours and type. Preview shows the starter tasks placed to fit; apply saves the setup and adds the chosen ones.
   z.object({ action: z.literal('setup_preview'), setup: z.unknown() }),
+  z.object({
+    action: z.literal('set_gallon_commission'),
+    gallonCommission: z.number().finite().positive().max(5).nullable(),
+  }),
   z.object({
     action: z.literal('set_priorities'),
     priorities: z.object({
@@ -347,6 +352,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
           storeTypes: storeTypeOptions().map((t) => ({ ...t, modules: dashboardModules(t.id, t.defaults.fuel) })),
           storeFeatures: Object.entries(STORE_FEATURE_LABEL).map(([id, label]) => ({ id, label })),
           messageSamples: parseStoredProfile(store.profileJson).messageSamples,
+          gallonCommission: parseStoredProfile(store.profileJson).gallonCommission,
         ...vendorCatalog(store.profileJson),
         ...pictureMaps(store.profileJson, setup?.storeType ?? null),
         googleSheets,
@@ -433,6 +439,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         setup,
         modules: dashboardModules(setup?.storeType ?? null, setup?.fuel, setup?.priorities),
         messageSamples: parseStoredProfile(store.profileJson).messageSamples,
+        gallonCommission: parseStoredProfile(store.profileJson).gallonCommission,
         ...vendorCatalog(store.profileJson),
         ...pictureMaps(store.profileJson, setup?.storeType ?? null),
         googleSheets,
@@ -534,6 +541,12 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         },
         plan: accountPlan,
       });
+      return;
+    }
+
+    if (body.action === 'set_gallon_commission') {
+      await saveGallonCommission(prisma, storeId, body.gallonCommission);
+      res.status(200).json({ success: true, gallonCommission: body.gallonCommission });
       return;
     }
 

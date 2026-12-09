@@ -83,6 +83,23 @@
         openConfirm(opts);
       });
     },
+    /** Last business the owner was in. A link with ?storeId= wins over this. */
+    preferredStore: function () {
+      try {
+        var fromUrl = new URLSearchParams(location.search).get('storeId');
+        if (fromUrl) return fromUrl;
+        return sessionStorage.getItem('selectStoreId') || localStorage.getItem('opsaiStoreId') || '';
+      } catch (e) {
+        return '';
+      }
+    },
+    rememberStore: function (id) {
+      if (!id) return;
+      try {
+        sessionStorage.setItem('selectStoreId', id);
+        localStorage.setItem('opsaiStoreId', id);
+      } catch (e) {}
+    },
   };
 
   var root = document.documentElement;
@@ -205,22 +222,26 @@
     sheet.classList.add('open');
   }
 
-  function storeQuery() {
+  function currentStoreId() {
     try {
       var id = new URLSearchParams(location.search).get('storeId');
-      return id ? ('?storeId=' + encodeURIComponent(id)) : '';
+      if (id) return id;
+      return sessionStorage.getItem('selectStoreId') || localStorage.getItem('opsaiStoreId') || '';
     } catch (e) {
       return '';
     }
+  }
+
+  function storeQuery() {
+    var id = currentStoreId();
+    return id ? ('?storeId=' + encodeURIComponent(id)) : '';
   }
 
   function pathTab() {
     var p = location.pathname.replace(/\/$/, '') || '/';
     if (p === '/crew' || p === '/chat') return 'chat';
     if (p === '/tasks') return 'tasks';
-    if (p === '/dashboard') return 'reports';
-    if (p === '/billing') return 'billing';
-    if (p === '/more' || p === '/pricing') return 'more';
+    if (p === '/today' || p === '/dashboard' || p === '/billing' || p === '/more' || p === '/pricing') return 'more';
     return '';
   }
 
@@ -229,31 +250,20 @@
     var q;
     try { q = new URLSearchParams(location.search); } catch (e) { q = new URLSearchParams(); }
     if (p === '/crew' || p === '/chat') return 'chat';
-    if (p === '/billing') return 'plan';
-    if (p === '/more' || p === '/pricing') return 'more';
+    if (p === '/today') return 'today';
+    if (p === '/billing' || p === '/more' || p === '/tasks') return 'profile';
     if (p === '/dashboard') {
       var page = q.get('page') || '';
-      if (page === 'invoices') return 'invoices';
-      if (page === 'expenses') return 'expenses';
-      if (page === 'sales') return 'closes';
-      if (page === 'paidouts' || page === 'expenses') return 'invoices';
-      if (page === 'summary') return 'reports';
-      return 'reports';
-    }
-    if (p === '/tasks') {
-      if (q.get('view') === 'inspection') return 'inspection';
-      if (q.get('focus') === 'gmail') return 'email';
-      return 'settings';
+      if (page === 'sales' || page === 'inbox') return 'closes';
+      return 'finances';
     }
     return '';
   }
 
   function withParams(path, extra) {
     var params = new URLSearchParams();
-    try {
-      var id = new URLSearchParams(location.search).get('storeId');
-      if (id) params.set('storeId', id);
-    } catch (e) {}
+    var id = currentStoreId();
+    if (id) params.set('storeId', id);
     if (extra) {
       Object.keys(extra).forEach(function (key) {
         if (extra[key]) params.set(key, extra[key]);
@@ -263,47 +273,62 @@
     return path + (s ? '?' + s : '');
   }
 
+  function railIcon(paths) {
+    return '<svg class="rail-ico" viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg>';
+  }
+
+  function labelsOn() {
+    try { return localStorage.getItem('opsaiRailLabels') !== '0'; } catch (e) { return true; }
+  }
+
+  function applyRailWidth() {
+    var on = labelsOn();
+    document.documentElement.classList.toggle('opsai-rail-slim', !on);
+    var btn = document.getElementById('opsaiRailToggle');
+    if (!btn) return;
+    btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    btn.setAttribute('aria-label', on ? 'Hide labels' : 'Show labels');
+    btn.innerHTML = railIcon(on ? '<path d="M15 6l-6 6 6 6"/>' : '<path d="M9 6l6 6-6 6"/>') + '<span>Labels</span>';
+  }
+
   function mountDeskRail() {
     if (mode !== 'app') return;
     var current = featureId();
     if (!current) return;
-    // The books screen already has its own sidebar on a wide window.
-    if (current === 'closes' || current === 'invoices' || current === 'expenses' || current === 'paidouts' || current === 'reports') {
-      if (!isPhone()) return;
-    }
     if (document.getElementById('opsaiRail')) return;
     root.classList.add('opsai-desk-rail');
     var rail = document.createElement('nav');
     rail.id = 'opsaiRail';
     rail.setAttribute('aria-label', 'Features');
-    function item(href, id, label) {
+    function item(href, id, label, icon) {
       return (
-        '<a class="rail-item" data-feature="' + id + '" href="' + href + '"' +
-        (current === id ? ' aria-current="page"' : '') +
-        (id === 'inspection' ? ' hidden' : '') + '>' +
-        '<span>' + label + '</span></a>'
+        '<a class="rail-item" data-feature="' + id + '" href="' + href + '" title="' + label + '"' +
+        (current === id ? ' aria-current="page"' : '') + '>' +
+        icon + '<span>' + label + '</span></a>'
       );
     }
     rail.innerHTML =
-      '<a class="rail-brand" href="' + withParams('/crew') + '">' +
+      '<a class="rail-brand" href="' + withParams('/today') + '" title="opsAi">' +
         '<img src="/logo.jpg" alt="">' +
         '<span>opsAi</span></a>' +
-      '<div class="rail-label">Work</div>' +
-      item(withParams('/crew'), 'chat', 'Chat') +
-      item(withParams('/tasks', { view: 'setup' }), 'settings', 'Settings') +
-      item(withParams('/tasks', { view: 'inspection' }), 'inspection', 'Inspection') +
-      '<div class="rail-label">Books</div>' +
-      item(withParams('/dashboard', { page: 'sales' }), 'closes', 'Closes') +
-      item(withParams('/dashboard', { page: 'invoices' }), 'invoices', 'Invoices') +
-      item(withParams('/dashboard', { page: 'expenses' }), 'expenses', 'Expenses') +
-      item(withParams('/dashboard', { page: 'summary' }), 'reports', 'Reports') +
-      '<div class="rail-label">Setup</div>' +
-      item(withParams('/tasks', { view: 'setup', focus: 'gmail' }), 'email', 'Email alerts') +
+      item(withParams('/today'), 'today', 'Today', railIcon('<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>')) +
+      item(withParams('/crew'), 'chat', 'Chat', railIcon('<path d="M6 6h12v8H9l-3 3z"/>')) +
+      item(withParams('/dashboard', { page: 'sales' }), 'closes', 'Sales', railIcon('<path d="M6 4h9a3 3 0 0 1 3 3v13H9a3 3 0 0 0-3 3z"/><path d="M6 4v16"/>')) +
+      item(withParams('/dashboard', { page: 'invoices' }), 'finances', 'Finances', railIcon('<rect x="4" y="6" width="16" height="13" rx="2"/><path d="M4 11h16M8 15h5"/>')) +
       '<div class="rail-spacer"></div>' +
       '<div class="rail-foot">' +
-        item('/billing', 'plan', 'Plan') +
+        '<a class="rail-profile" id="opsaiProfileBtn" href="' + withParams('/tasks', { view: 'setup' }) + '"' + (current === 'profile' ? ' aria-current="page"' : '') + '>' +
+          '<span class="rail-avatar" id="opsaiProfileMark">•</span>' +
+          '<span class="rail-profile-name" id="opsaiProfileName">Business</span>' +
+        '</a>' +
+        '<button type="button" class="rail-collapse" id="opsaiRailToggle"></button>' +
       '</div>';
     document.body.appendChild(rail);
+    applyRailWidth();
+    document.getElementById('opsaiRailToggle').addEventListener('click', function () {
+      try { localStorage.setItem('opsaiRailLabels', labelsOn() ? '0' : '1'); } catch (e) {}
+      applyRailWidth();
+    });
     tuneRail(rail);
     document.addEventListener('change', function (event) {
       var target = event.target;
@@ -324,8 +349,15 @@
         if (stores[i].storeId === id) { store = stores[i]; break; }
       }
       if (!store && stores.length) store = stores[0];
-      var inspection = rail.querySelector('[data-feature="inspection"]');
+      var inspection = rail.querySelector('[data-profile="inspection"]');
       if (inspection) inspection.hidden = !(store && store.storeType === 'seven_eleven');
+      var nameEl = document.getElementById('opsaiProfileName');
+      var markEl = document.getElementById('opsaiProfileMark');
+      var label = store && store.storeName ? store.storeName : 'Business';
+      if (nameEl) nameEl.textContent = label;
+      if (markEl) markEl.textContent = label.trim().charAt(0).toUpperCase() || '•';
+      var profileBtn = document.getElementById('opsaiProfileBtn');
+      if (profileBtn) profileBtn.title = label;
       rail.querySelectorAll('a[href]').forEach(function (link) {
         try {
           var url = new URL(link.getAttribute('href'), location.origin);
@@ -343,7 +375,6 @@
   }
 
   function mountMobileTabs() {
-    if (document.getElementById('opsaiRail')) return;
     if (mode !== 'app' || !isPhone()) return;
     var tab = pathTab();
     if (!tab) return;

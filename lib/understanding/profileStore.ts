@@ -36,6 +36,8 @@ export const StoredProfileSchema = z.object({
   messageSamples: MessageSamplesSchema.default({}),
   pictureTemplates: z.array(PictureTemplateSchema).max(MAX_PICTURE_TEMPLATES).default([]),
   vendors: StoreVendorsSchema.default([]),
+  /** Dollars per gallon this business earns. Null means no commission. */
+  gallonCommission: z.number().finite().positive().max(5).nullable().default(null),
 });
 export type StoredProfile = z.infer<typeof StoredProfileSchema>;
 
@@ -47,6 +49,7 @@ const EMPTY: StoredProfile = {
   messageSamples: {},
   pictureTemplates: [],
   vendors: [],
+  gallonCommission: null,
 };
 
 /** Anything unreadable is treated as "nothing taught yet" rather than breaking message handling. */
@@ -68,6 +71,7 @@ export function applyStoredProfile(base: StoreProfile, json: unknown): StoreProf
     messageSamples: stored.messageSamples,
     pictureTemplates: stored.pictureTemplates,
     vendors: stored.vendors,
+    gallonCommission: stored.gallonCommission,
   };
 }
 
@@ -104,6 +108,11 @@ export async function saveMessageSamples(
     invoice: samples.invoice?.trim() || undefined,
   });
   await updateStoredProfile(prisma, storeId, (current) => ({ ...current, messageSamples: clean }));
+}
+
+export async function saveGallonCommission(prisma: PrismaClient, storeId: string, rate: number | null): Promise<void> {
+  const clean = rate == null ? null : z.number().finite().positive().max(5).parse(rate);
+  await updateStoredProfile(prisma, storeId, (current) => ({ ...current, gallonCommission: clean }));
 }
 
 export async function saveVendors(prisma: PrismaClient, storeId: string, vendors: StoreVendor[]): Promise<void> {

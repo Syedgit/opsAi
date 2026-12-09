@@ -25,6 +25,7 @@ import { allowChat } from './agents/chatLimit';
 import { matchStoreFromText } from './understanding/checks';
 import { loadStoreProfiles } from './understanding/storeProfiles';
 import { readStoredSetup } from './tasks/storeSetup';
+import { answerLabelMessage } from './tasks/productLabels';
 import { logApp, logAppError, serializeError } from './requestLog';
 
 /** Short-lived WhatsApp 1:1 thread memory (best-effort on serverless). */
@@ -678,6 +679,16 @@ export async function answerAiChatQuestion(
     }
     const store = await prisma.storeConfig.findUnique({ where: { storeId }, select: { timezone: true } });
     const timeZone = store?.timezone?.trim() || 'America/New_York';
+    const labelAnswer = await answerLabelMessage(prisma, storeId, question);
+    if (labelAnswer) {
+      return {
+        answer: labelAnswer,
+        agentId: 'supervisor',
+        agent: AGENT_DISPLAY.supervisor,
+        toolId: 'record_product_label',
+        lastAsk: lastAskIn,
+      };
+    }
     const agent = await runAgentLoop({
       question,
       history,
@@ -877,8 +888,9 @@ export async function resolveWhatsAppAskStore(
 }
 
 /**
- * Admin 1:1 WhatsApp: OWNER/MANAGER data + connector questions (same tools as Crew chat).
- * Groups and staff stay on the normal ops path. Name a store when you own several.
+ * Owner or manager question on WhatsApp, private or in the store group.
+ * Same tools as Crew chat. A filing (numbers, an order, a photo) is not a question.
+ * Staff stay on the normal ops path. Name a store when you own several.
  */
 export async function tryWhatsAppAiChat(
   prisma: PrismaClient,
@@ -896,7 +908,6 @@ export async function tryWhatsAppAiChat(
   | { handled: true; answer: string; agentId: AgentId; toolId?: string; storeId: string; context?: string }
   | { handled: false }
 > {
-  if (input.groupId) return { handled: false };
   if (input.hasMedia) return { handled: false };
 
   const text = input.text.trim();

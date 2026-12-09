@@ -20,9 +20,9 @@
     <link rel="apple-touch-startup-image" href="/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
-    <link rel="stylesheet" href="/app-shell.css?v=12">
+    <link rel="stylesheet" href="/app-shell.css?v=14">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=12"></script>
+    <script src="/app-shell.js?v=19"></script>
     <title>Plan and usage - opsAi</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -391,7 +391,7 @@
                 const sav = data.savings || {};
                 const c = sav.counts || {};
                 const bits = [];
-                if (c.closes) bits.push(c.closes + ' close' + (c.closes === 1 ? '' : 's'));
+                if (c.closes) bits.push(c.closes + ' sale' + (c.closes === 1 ? '' : 's'));
                 if (c.invoices) bits.push(c.invoices + ' invoice' + (c.invoices === 1 ? '' : 's'));
                 if (c.schedules) bits.push(c.schedules + ' schedule' + (c.schedules === 1 ? '' : 's'));
                 if (c.prices) bits.push(c.prices + ' price board' + (c.prices === 1 ? '' : 's'));
@@ -401,7 +401,7 @@
                 const fee = Number(sav.monthlyFeeUsd || b.monthlyUsd || 0);
                 if (!sav.entries) {
                     document.getElementById('savingsHero').innerHTML =
-                        '<p>As WhatsApp closes and invoices land, this page will show the hours you skip typing them into a sheet. A typical close is about 12 minutes.</p>';
+                        '<p>As WhatsApp sales and invoices land, this page will show the hours you skip typing them into a sheet. A typical day’s sales is about 12 minutes.</p>';
                 } else {
                     document.getElementById('savingsHero').innerHTML =
                         '<div class="stats">' +

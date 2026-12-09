@@ -15,7 +15,7 @@ function queryString(req: VercelRequest, key: string): string | null {
 }
 
 function periodOf(value: string | null): ReportPeriod {
-  if (value === 'month' || value === 'custom') return value;
+  if (value === 'month' || value === 'year' || value === 'custom') return value;
   return 'week';
 }
 

@@ -193,6 +193,47 @@ describe('store report totals', () => {
     expect(report.days.find((d) => d.day === '2026-11-08')?.buying).toBe(1061.53);
   });
 
+  it('turns gallons into commission and leaves fuel dollars out of the sale', () => {
+    const report = buildStoreReport(
+      [
+        {
+          type: 'STORE_SALES',
+          createdAt: new Date('2026-12-08T03:00:00Z'),
+          payloadJson: {
+            _kind: 'daily_close',
+            report_date: '2026-12-07',
+            cash: 1000,
+            card: 156,
+            report: {
+              storeHint: 'Rockaway',
+              reportDate: '2026-12-07',
+              cashSales: 1000,
+              cardSales: 156,
+              fuelSales: null,
+              fuelGallons: 1451,
+              payouts: [{ label: 'Abdullah', amount: 875 }],
+            },
+          },
+        },
+      ],
+      { from: '2026-12-07', to: '2026-12-07', label: 'Dec 7', period: 'custom' },
+      { storeId: 'S001', storeName: 'Rockaway', timeZone: TZ, gallonRate: 0.16 },
+    );
+    expect(report.totals.sales).toBe(1156);
+    expect(report.totals.gallons).toBe(1451);
+    expect(report.totals.commission).toBe(232.16);
+    expect(report.totals.expenses).toBe(875);
+    expect(report.totals.standing).toBe(513.16);
+    expect(report.gallonRate).toBe(0.16);
+  });
+
+  it('starts a year on January 1', () => {
+    const range = resolveReportRange('year', '2026-12-08');
+    expect(range.from).toBe('2026-01-01');
+    expect(range.to).toBe('2026-12-08');
+    expect(range.label).toBe('2026 year to date');
+  });
+
   it('does not mention wages in the fallback copy', () => {
     const report = buildStoreReport(
       [],

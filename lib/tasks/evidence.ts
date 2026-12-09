@@ -21,6 +21,8 @@ import {
 import { notifyManagers } from './tick';
 import { downloadWhatsAppMedia } from '../whatsappMedia';
 import { createPhotoChecker, photoChecksLeft, type PhotoChecker, type PhotoVerdict } from './photoCheck';
+import { dateInText, isLabelKey, renewProductLabel } from './productLabels';
+import { localDateString } from './time';
 import { isFuelPriceTaskTitle, looksLikeFuelPriceText } from '../understanding/fuelPrices';
 import type { AiUsageRecord } from '../understanding/usage';
 
@@ -314,6 +316,7 @@ export async function tryTaskEvidence(prisma: PrismaClient, input: EvidenceInput
   let photoVerdict: string | null = null;
   let photoNote: string | null = null;
   let photoUsage: AiUsageRecord[] = [];
+  let labelExpires: string | null = null;
   if (run.photoCheck && hasPhoto && mediaId) {
     const result = await checkProofPhoto(prisma, input, run, mediaId, now);
     if (result.checked === null) {
@@ -347,7 +350,24 @@ export async function tryTaskEvidence(prisma: PrismaClient, input: EvidenceInput
       photoVerdict = 'pass';
       photoNote = result.checked.reason;
       photoUsage = result.usage;
+      if (result.checked.expiresOn) labelExpires = result.checked.expiresOn;
     }
+  }
+
+  if (isLabelKey(run.fallback)) {
+    const today = localDateString(now, timeZone);
+    const nextDate = dateInText(rest, today) || (labelExpires && labelExpires > today ? labelExpires : null);
+    if (!nextDate) {
+      await reply(
+        prisma,
+        input,
+        `📸 Task ${run.code} · ${run.title}\nSend a photo of the new label close enough to read the date, or reply ${run.code} 1/20. The date has to be after today.`
+      );
+      await finishLog(prisma, input.messageId, 'TASK_NEEDS_EVIDENCE', input.storeId, photoUsage);
+      return true;
+    }
+    const moved = await renewProductLabel(prisma, run.templateId, nextDate, { today, now, timeZone, keepRunId: run.id });
+    if (moved) photoNote = [photoNote, `Next reminder ${moved.expiresOn}.`].filter(Boolean).join(' ');
   }
 
   const lateMinutes = Math.max(0, Math.round((now.getTime() - run.dueAt.getTime()) / 60000) - run.lateAfterMinutes);

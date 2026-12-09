@@ -106,7 +106,7 @@ async function otherBatchEntries(
   phoneE164: string,
   messageId: string,
   touched: Set<string>,
-  profiles: Array<{ storeId: string; storeName: string }>
+  profiles: Array<{ storeId: string; storeName: string; gallonCommission?: number | null }>
 ): Promise<string[]> {
   try {
     const { rows } = await photoBatch(prisma, phoneE164, messageId);
@@ -123,8 +123,9 @@ async function otherBatchEntries(
       data: { messageIdInbound: messageId },
     });
     return extra.flatMap((p) => {
-      const name = profiles.find((s) => s.storeId === p.storeId)?.storeName ?? p.storeId;
-      const lines = describeEntryPayload((p.payloadJson ?? {}) as Record<string, unknown>, name);
+      const store = profiles.find((s) => s.storeId === p.storeId);
+      const name = store?.storeName ?? p.storeId;
+      const lines = describeEntryPayload((p.payloadJson ?? {}) as Record<string, unknown>, name, store?.gallonCommission ?? null);
       return lines ? [lines.join('\n')] : [];
     });
   } catch (error) {
@@ -191,7 +192,7 @@ async function absorbUnnamedSheets(
 }
 
 /** Stores whose confirmed closes in the last three weeks came from the owner's typed daily post. */
-async function loadTextStores(prisma: PrismaClient, storeIds: string[]): Promise<string[]> {
+export async function loadTextStores(prisma: PrismaClient, storeIds: string[]): Promise<string[]> {
   try {
     const rows = await prisma.pendingActions.findMany({
       where: {

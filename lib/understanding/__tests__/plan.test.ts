@@ -93,9 +93,11 @@ describe('planUnderstanding: daily close', () => {
   it('shows the report in a readable summary', () => {
     const [rockaway] = planUnderstanding(twoStoreText, ctx).entries;
     expect(rockaway.lines[0]).toBe('🧾 Rockaway · Mon, Oct 12');
+    expect(rockaway.lines).toContain('Cash: $106');
     expect(rockaway.lines).toContain('Store cash: $106');
+    expect(rockaway.lines).toContain('Credit: $334');
     expect(rockaway.lines).toContain('Store credit: $334');
-    expect(rockaway.lines).toContain('Gas cash: $1,355');
+    expect(rockaway.lines).not.toContain('Gas cash');
     expect(rockaway.lines).toContain('Paid out: Lays $142');
     expect(rockaway.lines).toContain('Deposit: $1,653');
   });
@@ -393,6 +395,7 @@ describe('planUnderstanding: daily close', () => {
     };
     const [entry] = planUnderstanding(typed, {
       ...ctx,
+      profiles: [profiles[0], { ...profiles[1], gallonCommission: 0.15 }],
       openCloses: [
         {
           actionId: 'close-1',
@@ -418,8 +421,9 @@ describe('planUnderstanding: daily close', () => {
     const text = entry.lines.join('\n');
     expect(entry.payload.fuel_sales).toBe(6100);
     expect(entry.payload.updates_action_id).toBe('close-1');
-    expect(text).toContain('Gas cash: $6,100');
-    expect(text).toContain('POS: Gallons 1,455.226 · fuel sales $6,086.32');
+    expect(text).toContain('Gallons: 1,455.226');
+    expect(text).toContain('Commission: $218.28');
+    expect(text).not.toContain('Gas cash');
     expect(text).not.toContain('Gas on the screenshot does not match');
     expect(text).toContain('Deposit: $6,800');
   });
@@ -1140,5 +1144,39 @@ describe('planUnderstanding: order list', () => {
     const after = describeEntryPayload(fixed.ok ? fixed.payload : {}, 'Rockaway')?.join('\n') ?? '';
     expect(after).toContain('ABC (Drinks)');
     expect(after).toContain('Please confirm this list so we can send this order to ABC.');
+  });
+});
+
+describe('planUnderstanding: any other paper', () => {
+  it('files a plumber quote under Quotes and asks to save it', () => {
+    const plan = planUnderstanding(
+      {
+        kind: 'record',
+        confidence: 0.86,
+        needsReview: [],
+        record: {
+          title: 'Kitchen sink',
+          summary: 'Replace the kitchen faucet and supply lines.',
+          party: 'Rivera Plumbing',
+          amount: 640,
+          when: '2026-12-20',
+          place: 'quote',
+        },
+      },
+      ctx
+    );
+    expect(plan.entries).toHaveLength(1);
+    expect(plan.entries[0].payload).toMatchObject({
+      _kind: 'record',
+      place: 'quote',
+      title: 'Kitchen sink',
+      party: 'Rivera Plumbing',
+      amount: 640,
+    });
+    expect(plan.entries[0].actionType).toBe('UNKNOWN');
+    const reply = formatEntriesReply(plan.entries);
+    expect(reply).toContain('Quotes');
+    expect(reply).toContain('Rivera Plumbing');
+    expect(reply).toContain('Reply OK to save this under Quotes');
   });
 });

@@ -20,9 +20,9 @@
     <link rel="apple-touch-startup-image" href="/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
-    <link rel="stylesheet" href="/app-shell.css?v=12">
+    <link rel="stylesheet" href="/app-shell.css?v=14">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=12"></script>
+    <script src="/app-shell.js?v=19"></script>
     <title>opsAi Dashboard</title>
     <style>
         * {
@@ -121,6 +121,28 @@
         }
         html.opsai-desk-rail .main-content {
             margin-left: 0 !important;
+        }
+        .book-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 0 0 16px;
+        }
+        .book-tabs button {
+            font: inherit;
+            font-size: 14px;
+            font-weight: 650;
+            padding: 8px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: #fff;
+            color: var(--text);
+            cursor: pointer;
+        }
+        .book-tabs button.on {
+            background: #166534;
+            border-color: #166534;
+            color: #fff;
         }
         .sidebar {
             width: var(--sidebar-width);
@@ -327,11 +349,10 @@
         .top-bar {
             background: rgba(255, 255, 255, 0.92);
             backdrop-filter: blur(10px);
-            padding: 16px 32px;
+            padding: 12px 24px;
             border-bottom: 1px solid var(--border);
             box-shadow: none;
             display: flex;
-            justify-content: space-between;
             align-items: center;
             position: sticky;
             top: 0;
@@ -893,6 +914,10 @@
         #summaryPage { color: #525252; }
         #summaryPage .page-title { color: #3f3f46; font-weight: 600; }
         #summaryPage .page-subtitle { color: #737373; }
+        #salesPage .data-table { table-layout: fixed; }
+        #salesPage .data-table th,
+        #salesPage .data-table td { padding: 10px 6px; font-size: 13px; }
+        #salesPage .data-table td:first-child { max-width: none; }
         #summaryPage .data-table th { color: #737373; font-weight: 600; }
         #summaryPage .data-table td { color: #525252; }
         .data-toolbar {
@@ -937,6 +962,7 @@
         .rpt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
         .rpt-stat { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
         .rpt-stat b { display: block; font-size: 22px; line-height: 1.15; font-weight: 600; color: var(--primary-dark); }
+        .rpt-stat.down b { color: #b91c1c; }
         .rpt-stat small { color: #737373; font-size: 12px; }
         .rpt-chart { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
         .rpt-chart h3 { font-size: 14px; margin-bottom: 12px; color: #525252; font-weight: 600; }
@@ -1239,7 +1265,7 @@
             </a>
             <a href="#" class="menu-item" data-page="sales" data-mod="money">
                     <span class="menu-item-icon">💰</span>
-                <span>Closes</span>
+                <span>Sales</span>
                 </a>
             <a href="#" class="menu-item" data-page="invoices" data-mod="money">
                     <span class="menu-item-icon">🧾</span>
@@ -1253,9 +1279,13 @@
                 <span class="menu-item-icon">📊</span>
                 <span>Reports</span>
                 </a>
+            <a href="#" class="menu-item" data-page="inbox">
+                <span class="menu-item-icon">📥</span>
+                <span>Inbox</span>
+            </a>
                 <a href="/tasks?view=setup" class="menu-item" id="tasksMenuItem">
                     <span class="menu-item-icon">✅</span>
-                <span>Settings</span>
+                <span>Admin</span>
             </a>
             <a href="/crew" class="menu-item" id="crewMenuItem">
                 <span class="menu-item-icon">💬</span>
@@ -1265,7 +1295,7 @@
             <div class="menu-section">
                 <a href="#" class="menu-item" data-page="settings">
                     <span class="menu-item-icon">⚙️</span>
-                    <span>Settings</span>
+                    <span>Admin</span>
                 </a>
             </div>
         </nav>
@@ -1282,19 +1312,9 @@
         <div id="appBanner" role="status"></div>
         <div class="top-bar">
             <div class="store-selector">
-                <label for="storeSelect">Business:</label>
-                <select id="storeSelect">
+                <select id="storeSelect" aria-label="Business">
                     <option value="">Select business...</option>
                 </select>
-                <button class="add-store-btn" id="addStoreBtn">+ Add Business</button>
-            </div>
-            <div class="user-info">
-                <div class="user-avatar">U</div>
-                <div>
-                    <div style="font-weight: 600; font-size: 14px;">User</div>
-                    <div style="font-size: 12px; color: var(--text-light);">Admin</div>
-                </div>
-                <button type="button" class="logout-btn" id="logoutBtn">Log out</button>
             </div>
         </div>
 
@@ -1368,7 +1388,7 @@
                             <div>
                                 <h3>Today's Sales</h3>
                                 <div class="value" id="todaySales">-</div>
-                                <div class="change" id="todaySalesNote">Confirmed closes today</div>
+                                <div class="change" id="todaySalesNote">Confirmed sales today</div>
                             </div>
                             <div class="stat-card-icon sales">💰</div>
                         </div>
@@ -1434,10 +1454,10 @@
                 </div>
                 
                 <div class="nav-tabs">
-                    <button class="nav-tab active" data-tab="sales" data-mod="money">Closes</button>
+                    <button class="nav-tab active" data-tab="sales" data-mod="money">Sales</button>
                     <button class="nav-tab" data-tab="invoices" data-mod="money">Invoices</button>
                     <button class="nav-tab" data-tab="paidouts" data-mod="money" data-retired="1" hidden>Paid outs</button>
-                    <a class="nav-tab" id="tasksLink" href="/tasks?view=setup" style="text-decoration: none; display: inline-block;">Settings</a>
+                    <a class="nav-tab" id="tasksLink" href="/tasks?view=setup" style="text-decoration: none; display: inline-block;">Admin</a>
                 </div>
                 
                 <div class="content-area" id="contentArea">
@@ -1447,8 +1467,8 @@
             
             <!-- Detail Pages (hidden by default) -->
             <div id="salesPage" class="page" style="display: none;" data-mod="money">
-                <h1 class="page-title">Daily Sales</h1>
-                <p class="page-subtitle">View and manage daily sales records</p>
+                <h1 class="page-title">Sales</h1>
+                <p class="page-subtitle">Daily sales for this business.</p>
                 <div class="content-area" id="salesContent"></div>
             </div>
             
@@ -1482,6 +1502,12 @@
                 <div class="content-area" id="paidoutsContent"></div>
             </div>
             
+            <div id="inboxPage" class="page" style="display: none;">
+                <h1 class="page-title">Inbox</h1>
+                <p class="page-subtitle">Quotes, jobs, bills, and notes that are not a close or a store invoice. Send the photo, reply OK, and it stays here.</p>
+                <div class="content-area" id="inboxContent"></div>
+            </div>
+
             <div id="ordersPage" class="page" style="display: none;" data-mod="orders">
                 <h1 class="page-title">Orders</h1>
                 <p class="page-subtitle">Vendor orders and inventory requests</p>
@@ -1489,11 +1515,12 @@
             </div>
             
             <div id="summaryPage" class="page" style="display: none;" data-mod="money">
-                <h1 class="page-title">Reports &amp; AI analytics</h1>
-                <p class="page-subtitle">Sales, vendor bills, expenses, and net income from what has been posted.</p>
+                <h1 class="page-title">Reports</h1>
+                <p class="page-subtitle">Sales, gallons, commission, expenses, and net income from what has been posted.</p>
                 <div class="rpt-toolbar">
                     <button type="button" class="on" data-range="week">This week</button>
                     <button type="button" data-range="month">This month</button>
+                    <button type="button" data-range="year">This year</button>
                     <button type="button" data-range="custom">Dates</button>
                     <span class="rpt-dates" id="reportDates">
                         <input type="date" id="reportFrom" aria-label="From date">
@@ -1515,12 +1542,12 @@
             </div>
             
             <div id="settingsPage" class="page" style="display: none;">
-                <h1 class="page-title">Settings</h1>
-                <p class="page-subtitle">Configure your business settings</p>
+                <h1 class="page-title">Admin</h1>
+                <p class="page-subtitle">Configuration for this business</p>
                 <div class="content-area">
                     <p>Reminders, people (WhatsApp numbers, staff, a partner owner), and how this business sends reports are on <a href="/tasks">Tasks &amp; alerts → Business admin</a>. You can change the WhatsApp number you entered at signup there.</p>
                     <p style="margin-top: 16px;">Plan, trial, and AI readings per business are on <a href="/billing">Plan and usage</a>.</p>
-                    <p style="margin-top: 16px;">To add another business or location you own, use <strong>+ Add Business</strong> at the top of the dashboard, or <a href="/onboarding?add=1">Add another business</a>. Each one keeps its own ID, name, sales, and reports.</p>
+                    <p style="margin-top: 16px;">To add another business or location you own, open Admin and choose <a href="/onboarding?add=1">Add a business</a>. Each one keeps its own ID, name, sales, and reports.</p>
                 </div>
             </div>
         </div>
@@ -1533,9 +1560,12 @@
         const urlParams = new URLSearchParams(window.location.search);
         const storeFromUrl = urlParams.get('storeId');
         const startPage = urlParams.get('page');
-        if (storeFromUrl) sessionStorage.setItem('selectStoreId', storeFromUrl);
+        if (storeFromUrl && window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeFromUrl);
+        else if (storeFromUrl) sessionStorage.setItem('selectStoreId', storeFromUrl);
         if (storeFromUrl || startPage) {
             const next = new URLSearchParams();
+            const keepStore = storeFromUrl || (window.opsai && window.opsai.preferredStore ? window.opsai.preferredStore() : '');
+            if (keepStore) next.set('storeId', keepStore);
             if (startPage) next.set('page', startPage);
             const qs = next.toString();
             window.history.replaceState({}, document.title, '/dashboard' + (qs ? '?' + qs : ''));
@@ -1595,6 +1625,14 @@
         function money(value) {
             const n = Number(value);
             return '$' + (Number.isFinite(n) ? n.toFixed(2) : '0.00');
+        }
+        function moneyOrDash(value) {
+            return value == null || value === '' ? '\u2014' : money(value);
+        }
+        function gallonsText(value) {
+            const n = Number(value);
+            if (value == null || value === '' || !Number.isFinite(n)) return '\u2014';
+            return n.toLocaleString('en-US', { maximumFractionDigits: 3 });
         }
         function fuelMoney(value) {
             const n = Number(value);
@@ -1779,8 +1817,7 @@
             if (moneyLink) moneyLink.style.display = currentModules.money === false ? 'none' : '';
             const tasksLink = document.getElementById('dayBriefTasks');
             if (tasksLink) tasksLink.style.display = currentModules.schedules === false ? 'none' : '';
-            const moneyPage = currentPage === 'sales' || currentPage === 'invoices' || currentPage === 'expenses' || currentPage === 'paidouts' || currentPage === 'summary';
-            if ((moneyPage && !currentModules.money) || ((currentPage === 'fuel' || currentPage === 'prices') && !currentModules.fuel) || (currentPage === 'orders' && !currentModules.orders)) {
+            if (((currentPage === 'fuel' || currentPage === 'prices') && !currentModules.fuel) || (currentPage === 'orders' && !currentModules.orders)) {
                 currentPage = 'dashboard';
                 document.querySelectorAll('.page').forEach(function (p) { p.style.display = 'none'; });
                 const dash = document.getElementById('dashboardPage');
@@ -1855,11 +1892,16 @@
                 
                 if (data.stores.length > 0) {
                     // After adding a store, open on it; otherwise start with the first one.
-                    const preferredId = sessionStorage.getItem('selectStoreId');
-                    sessionStorage.removeItem('selectStoreId');
+                    const preferredId = (window.opsai && window.opsai.preferredStore) ? window.opsai.preferredStore() : sessionStorage.getItem('selectStoreId');
                     const initial = data.stores.find(s => s.storeId === preferredId) || data.stores[0];
                     select.value = initial.storeId;
                     currentStoreId = initial.storeId;
+                    if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(initial.storeId);
+                    const dashUrl = new URL(window.location.href);
+                    if (dashUrl.searchParams.get('storeId') !== initial.storeId) {
+                        dashUrl.searchParams.set('storeId', initial.storeId);
+                        window.history.replaceState({}, document.title, dashUrl.pathname + dashUrl.search);
+                    }
                     console.log('Auto-selected store:', currentStoreId);
                     select.dispatchEvent(new Event('change'));
                     logActivity('Store selected', `Selected store: ${initial.storeName}`);
@@ -2004,7 +2046,7 @@
                     stepsEl.style.display = 'block';
                     stepsEl.innerHTML = [
                         '<li>Save the opsAi number' + (opsNumber ? ' <strong>' + esc(opsNumber) + '</strong>' : '') + ' in your phone as “opsAi”.</li>',
-                        '<li>Send closes, invoices, paid outs, or photos to it in a direct chat from your registered WhatsApp.</li>',
+                        '<li>Send the day’s sales, invoices, paid outs, or photos to it in a direct chat from your registered WhatsApp.</li>',
                         '<li>Add staff numbers on <a href="/tasks">Tasks &amp; alerts → Business admin</a>. They message the same number directly.</li>',
                         '<li>opsAi replies with what it read. Reply OK to save it, or FIX to correct it.</li>',
                     ].join('');
@@ -2043,7 +2085,7 @@
             else lines.push('Nothing is waiting for OK.');
             if (flagged > 0) lines.push(briefCount(flagged, 'confirmed entry is still flagged.', 'confirmed entries are still flagged.'));
             if (currentModules.money !== false) {
-                lines.push(sales === 0 ? 'No close is confirmed today.' : briefCount(sales, 'close is confirmed today.', 'closes are confirmed today.'));
+                lines.push(sales === 0 ? 'No sale is confirmed today.' : briefCount(sales, 'sale is confirmed today.', 'sales are confirmed today.'));
                 if (invoices > 0) lines.push(briefCount(invoices, 'invoice was saved today.', 'invoices were saved today.'));
             }
             if (currentModules.emailAlerts) lines.push('Email alerts are on.');
@@ -2551,7 +2593,7 @@
             const d = item.data || {};
             const bits = [
                 item.id, type, d.vendor, d.invoice_number, d.notes, d.reason, d.category, d.description,
-                d.report_date, d.invoice_date, d.order_batch_id,
+                d.report_date, d.invoice_date, d.order_batch_id, d.title, d.summary, d.party, d.place,
             ];
             if (Array.isArray(d.needs_review)) bits.push(d.needs_review.join(' '));
             const review = entryReviewOf(d, item.confidence);
@@ -2619,23 +2661,21 @@
             tableHTML += '<div class="table-wrap"><table class="data-table"><thead><tr>';
             
             if (type === 'sales') {
-                tableHTML += '<th>Day</th><th>Cash</th><th>Card</th><th>Inside total</th><th>Gas</th><th>Deposit</th><th>Checks</th><th>Actions</th></tr></thead><tbody>';
+                tableHTML += '<th>Date</th><th>Gallons</th><th>Commission</th><th>Credit</th><th>Cash</th><th>Store cash</th><th>Store credit</th><th>Deposit</th></tr></thead><tbody>';
                 filtered.forEach((item, index) => {
                     try {
                         const d = item.data || {};
                         const day = d.report_date ? fmtDay(d.report_date) : fmtDay(item.date);
-                        const checkBadge = reviewBadgeHtml(d, item.confidence);
-                        const blurb = reviewBlurbHtml(d, item.confidence);
                         tableHTML += `
                             <tr onclick="viewDetail('sales', '${esc(item.id)}')" style="cursor: pointer;">
-                                <td>${esc(day)}${blurb}</td>
-                                <td>${money(d.cash)}</td>
-                                <td>${money(d.card)}</td>
-                                <td><strong>${money(d.total_inside)}</strong></td>
-                                <td>${d.fuel_sales ? `${money(d.fuel_sales)}${d.gallons ? `<div style="font-size:12px;color:var(--text-light);margin-top:2px;">${esc(Number(d.gallons).toFixed(Number(d.gallons) >= 100 ? 1 : 3))} gal</div>` : ''}` : '\u2014'}</td>
-                                <td>${d.deposit !== null && d.deposit !== undefined ? money(d.deposit) : '\u2014'}</td>
-                                <td>${checkBadge}</td>
-                                <td><button onclick="event.stopPropagation(); viewDetail('sales', '${esc(item.id)}')" style="padding: 6px 12px; background: var(--primary); color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 12px;">View</button></td>
+                                <td>${esc(day)}</td>
+                                <td>${gallonsText(item.gallons)}</td>
+                                <td>${moneyOrDash(item.commission)}</td>
+                                <td>${moneyOrDash(item.credit)}</td>
+                                <td>${moneyOrDash(item.cash)}</td>
+                                <td>${moneyOrDash(item.storeCash)}</td>
+                                <td>${moneyOrDash(item.storeCredit)}</td>
+                                <td>${moneyOrDash(item.deposit)}</td>
                             </tr>
                         `;
                     } catch (error) {
@@ -2755,6 +2795,21 @@
                         console.error(`Error rendering paidouts item ${index}:`, error, item);
                     }
                 });
+            } else if (type === 'inbox') {
+                tableHTML += '<th>Date</th><th>Place</th><th>What</th><th>From</th><th>Amount</th></tr></thead><tbody>';
+                filtered.forEach((item) => {
+                    const d = item.data || {};
+                    const when = d.when || (item.date ? new Date(item.date).toLocaleDateString() : '');
+                    const place = ({ quote: 'Quote', job: 'Job', bill: 'Bill', schedule: 'Schedule', note: 'Note' })[d.place] || 'Note';
+                    tableHTML += `
+                        <tr onclick="viewDetail('inbox', '${esc(item.id)}')" style="cursor: pointer;">
+                            <td>${esc(when)}</td>
+                            <td>${esc(place)}</td>
+                            <td><strong>${esc(d.title || 'Saved note')}</strong><div style="font-size:12px;color:var(--text-light);margin-top:2px;">${esc(d.summary || '')}</div></td>
+                            <td>${esc(d.party || '—')}</td>
+                            <td>${d.amount == null ? '—' : money(d.amount)}</td>
+                        </tr>`;
+                });
             } else if (type === 'orders') {
                 tableHTML += '<th>Date</th><th>Order ID</th><th>Vendors</th><th>Items</th><th>Actions</th></tr></thead><tbody>';
                 filtered.forEach((item, index) => {
@@ -2790,7 +2845,7 @@
             if (type !== 'sales' && type !== 'invoices') return '';
             const fields = type === 'sales'
                 ? [
-                    { field: 'cash', label: 'Cash', value: d.cash },
+                    { field: 'cash', label: item.storeCash != null && d.inside_cash == null ? 'Store cash' : 'Cash', value: d.cash },
                     { field: 'card', label: 'Card', value: d.card },
                     { field: 'total', label: 'Inside total', value: d.total_inside },
                     { field: 'gas', label: 'Gas sales', value: d.fuel_sales },
@@ -2912,24 +2967,22 @@
             
             if (type === 'sales') {
                 const payouts = (d.report && Array.isArray(d.report.payouts)) ? d.report.payouts : [];
-                const passes = (Array.isArray(d.checks) ? d.checks : []).filter(c => c.status === 'pass');
-                const checkLine = (c) => `<li style="margin-bottom:6px;">${c.status === 'pass' ? '\u2705' : c.status === 'fail' ? '\u274c' : '\u26a0\ufe0f'} ${esc(c.message)}</li>`;
-                const depositText = d.deposit !== null && d.deposit !== undefined ? money(d.deposit) : '\u2014';
                 modalHTML += `
                     <div style="margin-bottom: 20px;">
-                        <div style="font-size: 12px; color: var(--text-light); margin-bottom: 4px;">Day</div>
+                        <div style="font-size: 12px; color: var(--text-light); margin-bottom: 4px;">Date</div>
                         <div style="font-size: 18px; font-weight: 600;">${esc(d.report_date ? fmtDay(d.report_date) : fmtDay(item.date))}</div>
                     </div>
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
-                        ${statCell('Cash (inside)', money(d.cash), 24, 'var(--primary)')}
-                        ${statCell('Card (inside)', money(d.card), 24, 'var(--primary)')}
-                        ${statCell('Inside total', money(d.total_inside), 28, 'var(--success)')}
-                        ${statCell('Deposit', depositText, 24, 'var(--primary)')}
+                        ${statCell('Gallons', gallonsText(item.gallons), 24, 'var(--primary)')}
+                        ${statCell('Commission', moneyOrDash(item.commission), 24, 'var(--success)')}
+                        ${statCell('Credit', moneyOrDash(item.credit), 24, 'var(--primary)')}
+                        ${statCell('Cash', moneyOrDash(item.cash), 24, 'var(--primary)')}
+                        ${statCell('Store cash', moneyOrDash(item.storeCash), 24, 'var(--primary)')}
+                        ${statCell('Store credit', moneyOrDash(item.storeCredit), 24, 'var(--primary)')}
+                        ${statCell('Deposit', moneyOrDash(item.deposit), 28, 'var(--success)')}
                     </div>
-                    ${d.fuel_sales ? `<div style="margin-bottom:20px;"><div style="font-size:12px;color:var(--text-light);margin-bottom:4px;">Gas</div><div style="font-size:20px;font-weight:600;">${money(d.fuel_sales)}${d.gallons ? ` \u00b7 ${esc(Number(d.gallons).toFixed(0))} gal` : ''}</div></div>` : ''}
                     ${payouts.length ? `<div style="margin-bottom:20px;"><div style="font-size:12px;color:var(--text-light);margin-bottom:6px;">Paid out of the till</div>${payouts.map(p => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span>${esc(p.label)}</span><strong>${money(p.amount)}</strong></div>`).join('')}</div>` : ''}
                     ${reviewPanelHtml(d, item.confidence)}
-                    ${passes.length ? `<div style="padding:16px;background:var(--bg);border-radius:8px;"><strong>Checked</strong><ul style="margin:8px 0 0 18px;list-style:none;padding:0;">${passes.map(checkLine).join('')}</ul></div>` : ''}
                     ${d.notes ? `<div style="padding: 16px; background: var(--bg); border-radius: 8px; margin-top: 20px;"><strong>Notes:</strong> ${esc(d.notes)}</div>` : ''}
                 `;
             } else if (type === 'invoices') {
@@ -3067,6 +3120,20 @@
                     modalHTML += `</tbody></table></div>`;
                 });
                 modalHTML += `</div>`;
+            } else if (type === 'inbox') {
+                const place = ({ quote: 'Quote', job: 'Job', bill: 'Bill', schedule: 'Schedule', note: 'Note' })[d.place] || 'Note';
+                modalHTML += `
+                    <div style="margin-bottom: 16px;">
+                        <div style="font-size: 12px; color: var(--text-light); margin-bottom: 4px;">${esc(place)}</div>
+                        <div style="font-size: 20px; font-weight: 700;">${esc(d.title || 'Saved note')}</div>
+                    </div>
+                    <p style="margin: 0 0 16px; line-height: 1.5;">${esc(d.summary || '')}</p>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                        ${d.party ? statCell('From', esc(d.party), 16, 'var(--text)') : ''}
+                        ${d.amount == null ? '' : statCell('Amount', money(d.amount), 24, 'var(--primary)')}
+                        ${d.when ? statCell('Date', esc(d.when), 16, 'var(--text)') : ''}
+                    </div>
+                `;
             } else if (type === 'fuel') {
                 const gallons = d.gallons != null && d.gallons !== '' ? Number(d.gallons) : null;
                 modalHTML += `
@@ -3159,16 +3226,19 @@
             const t = report.totals || {};
             const vendors = report.vendors || [];
             const days = report.days || [];
+            const down = Number(t.standing) < 0 ? ' down' : '';
+            const gallons = Number(t.gallons) || 0;
             container.innerHTML =
                 '<p class="rpt-note">' + esc(report.label) + ' · ' + esc(report.note) + '</p>' +
                 '<div class="rpt-stats">' +
                     '<div class="rpt-stat"><b>' + money(t.sales) + '</b><small>Sales</small></div>' +
+                    (gallons > 0 ? '<div class="rpt-stat"><b>' + gallons.toLocaleString('en-US', { maximumFractionDigits: 1 }) + '</b><small>Gallons</small></div>' : '') +
+                    (Number(t.commission) ? '<div class="rpt-stat"><b>' + money(t.commission) + '</b><small>Commission</small></div>' : '') +
                     '<div class="rpt-stat"><b>' + money(t.buying) + '</b><small>Buying (invoices)</small></div>' +
                     '<div class="rpt-stat"><b>' + money(t.expenses) + '</b><small>Expenses</small></div>' +
-                    '<div class="rpt-stat"><b>' + money(t.standing) + '</b><small>Net income</small></div>' +
-                    (t.fuel > 0 ? '<div class="rpt-stat"><b>' + money(t.fuel) + '</b><small>Fuel</small></div>' : '') +
+                    '<div class="rpt-stat' + down + '"><b>' + money(t.standing) + '</b><small>Net income</small></div>' +
                     '<div class="rpt-stat"><b>' + money(t.deposits) + '</b><small>Deposit</small></div>' +
-                    '<div class="rpt-stat"><b>' + (t.closes || 0) + '</b><small>Closes · ' + (t.missingCloses || 0) + ' days missing</small></div>' +
+                    '<div class="rpt-stat"><b>' + (t.closes || 0) + '</b><small>Sales days · ' + (t.missingCloses || 0) + ' missing</small></div>' +
                 '</div>' +
                 '<div class="rpt-chart"><h3>Sales by day</h3>' +
                     '<div class="rpt-legend"><span><b style="background:#25D366"></b>Sales</span></div>' +
@@ -3193,7 +3263,7 @@
                       }).join('') +
                       '</tbody></table></div>'
                     : '') +
-                '<h2 class="page-subtitle" style="margin:20px 0 10px">Day by day</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Day</th><th>Sales</th><th>Buying</th><th>Expenses</th><th>Close</th></tr></thead><tbody>' +
+                '<h2 class="page-subtitle" style="margin:20px 0 10px">Day by day</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Day</th><th>Sales</th><th>Buying</th><th>Expenses</th><th>Sale filed</th></tr></thead><tbody>' +
                 days.map(function (d) {
                     return '<tr><td>' + esc(d.day) + '</td><td>' + money(d.sales) + '</td><td>' + money(d.buying) + '</td><td>' + money(d.expenses) + '</td><td>' +
                         (d.closes ? 'yes' : '—') + '</td></tr>';
@@ -3285,6 +3355,38 @@
             `).join('');
         }
 
+        function paintBookTabs(page, pageElement) {
+            document.querySelectorAll('.book-tabs').forEach(function (el) { el.remove(); });
+            const groups = {
+                sales: ['sales', 'Sales', 'inbox', 'Inbox'],
+                inbox: ['sales', 'Sales', 'inbox', 'Inbox'],
+                invoices: ['invoices', 'Invoices', 'expenses', 'Expenses', 'summary', 'Reports'],
+                expenses: ['invoices', 'Invoices', 'expenses', 'Expenses', 'summary', 'Reports'],
+                summary: ['invoices', 'Invoices', 'expenses', 'Expenses', 'summary', 'Reports'],
+            };
+            const spec = groups[page];
+            if (!spec) return;
+            const nav = document.createElement('nav');
+            nav.className = 'book-tabs';
+            nav.setAttribute('aria-label', page === 'sales' || page === 'inbox' ? 'Sales' : 'Finances');
+            for (let i = 0; i < spec.length; i += 2) {
+                const id = spec[i];
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = spec[i + 1];
+                if (id === page) button.className = 'on';
+                button.addEventListener('click', function () {
+                    showPage(id);
+                    const next = new URLSearchParams(location.search);
+                    next.set('page', id);
+                    if (currentStoreId) next.set('storeId', currentStoreId);
+                    history.replaceState({}, '', '/dashboard?' + next.toString());
+                });
+                nav.appendChild(button);
+            }
+            pageElement.insertBefore(nav, pageElement.firstChild);
+        }
+
         // Page navigation
         function showPage(page) {
             if (page === 'paidouts') page = 'invoices';
@@ -3296,6 +3398,7 @@
             
             if (pageElement) {
                 pageElement.style.display = 'block';
+                paintBookTabs(page, pageElement);
             }
             if (menuItem) {
                 menuItem.classList.add('active');
@@ -3376,11 +3479,15 @@
                 console.log(`Items count: ${items.length}`);
                 
                 if (items.length === 0) {
+                    const emptyTitle = page === 'inbox' ? 'Nothing saved yet' : `No ${page} data found`;
+                    const emptyBody = page === 'inbox'
+                        ? 'Send a quote, job note, or any other paper in chat or WhatsApp, then reply OK. It will show up here.'
+                        : 'Data will appear here once messages are processed via WhatsApp';
                     container.innerHTML = `
                         <div class="empty-state">
                             <div class="empty-state-icon">📭</div>
-                            <h3>No ${page} data found</h3>
-                            <p>Data will appear here once messages are processed via WhatsApp</p>
+                            <h3>${emptyTitle}</h3>
+                            <p>${emptyBody}</p>
                         </div>
                     `;
                     return;
@@ -3415,6 +3522,10 @@
         // Store selector change
         document.getElementById('storeSelect').addEventListener('change', (e) => {
             currentStoreId = e.target.value;
+            if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(currentStoreId);
+            const dashUrl = new URL(window.location.href);
+            if (currentStoreId) dashUrl.searchParams.set('storeId', currentStoreId);
+            window.history.replaceState({}, document.title, dashUrl.pathname + dashUrl.search);
             console.log('Store changed to:', currentStoreId);
             const chosen = e.target.options[e.target.selectedIndex];
             let modules = currentModules;
@@ -3464,7 +3575,8 @@
             successMessage.classList.remove('active');
         }
 
-        addStoreBtn.addEventListener('click', openAddStoreModal);
+        if (addStoreBtn) addStoreBtn.addEventListener('click', openAddStoreModal);
+        if (new URLSearchParams(location.search).get('join') === '1') openAddStoreModal();
         closeModalBtn.addEventListener('click', closeAddStoreModal);
         cancelBtn.addEventListener('click', closeAddStoreModal);
 

@@ -216,32 +216,92 @@ html.opsai-desk-rail body {
     box-shadow: none;
   }
   #opsaiRail .rail-ico {
-    width: 1.25rem;
-    text-align: center;
-    font-size: 14px;
-    opacity: 0.85;
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
   }
   #opsaiRail .rail-spacer {
     flex: 1;
   }
   #opsaiRail .rail-foot {
-    padding: 8px 10px 0;
+    position: relative;
+    padding: 8px 0 0;
     border-top: 1px solid #e5e7eb;
     margin-top: 8px;
   }
-  #opsaiRail .rail-foot a {
-    display: block;
-    font-size: 12px;
-    color: #64748b;
-    text-decoration: none;
-    padding: 6px 0;
+  #opsaiRail a.rail-profile { text-decoration: none; }
+  #opsaiRail .rail-profile,
+  #opsaiRail .rail-collapse {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #334155;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 650;
+    text-align: left;
+    cursor: pointer;
   }
-#opsaiRail .rail-foot a:hover {
-  color: #0f172a;
-}
+  #opsaiRail .rail-profile:hover,
+  #opsaiRail .rail-collapse:hover,
+  #opsaiRail .rail-profile[aria-current="page"] {
+    background: #fff;
+    color: #0f172a;
+  }
+  #opsaiRail .rail-avatar {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    border-radius: 50%;
+    background: #166534;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  #opsaiRail .rail-profile-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #opsaiRail .rail-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 92px;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+    padding: 6px;
+    z-index: 2;
+  }
+  #opsaiRail .rail-menu[hidden] { display: none; }
+  #opsaiRail .rail-menu a {
+    display: block;
+    padding: 8px 10px;
+    border-radius: 8px;
+    text-decoration: none;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  #opsaiRail .rail-menu a:hover { background: #f4f6f8; }
+  #opsaiRail .rail-menu a[hidden] { display: none; }
+  #opsaiRail .rail-collapse { color: #64748b; font-size: 13px; font-weight: 600; }
 @media (max-width: 768px) {
-  #opsaiRail .rail-brand span { display: none; }
-  #opsaiRail .rail-brand img { height: 22px; max-width: 120px; object-fit: contain; object-position: left center; }
+  html.opsai-desk-rail body,
+  html.opsai-rail-slim.opsai-desk-rail body {
+    padding-left: 0;
+  }
+  #opsaiRail { display: none; }
 }
 @media (min-width: 769px) {
   html.opsai-desk-rail body {
@@ -250,6 +310,39 @@ html.opsai-desk-rail body {
   #opsaiRail {
     width: 220px;
     padding: 14px 10px 16px;
+  }
+  html.opsai-rail-slim.opsai-desk-rail body {
+    padding-left: 76px;
+  }
+  html.opsai-rail-slim #opsaiRail {
+    width: 76px;
+    padding: 14px 8px 12px;
+  }
+  html.opsai-rail-slim #opsaiRail .rail-brand span,
+  html.opsai-rail-slim #opsaiRail a.rail-item span,
+  html.opsai-rail-slim #opsaiRail .rail-profile-name,
+  html.opsai-rail-slim #opsaiRail .rail-collapse span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+  html.opsai-rail-slim #opsaiRail a.rail-item,
+  html.opsai-rail-slim #opsaiRail .rail-profile,
+  html.opsai-rail-slim #opsaiRail .rail-collapse,
+  html.opsai-rail-slim #opsaiRail .rail-brand {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  html.opsai-rail-slim #opsaiRail .rail-menu {
+    left: 68px;
+    right: auto;
+    width: 200px;
   }
 }
 

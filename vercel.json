@@ -146,6 +146,14 @@
       "destination": "/crew.html"
     },
     {
+      "source": "/today",
+      "destination": "/today.html"
+    },
+    {
+      "source": "/api/stores/today",
+      "destination": "/api/stores/today.ts"
+    },
+    {
       "source": "/api/stores/tasks",
       "destination": "/api/stores/tasks.ts"
     },

@@ -7,13 +7,15 @@ import { getGroupSetupMode, isGroupAutoProvisionEnabled } from '../../lib/whatsa
 import { isMissingTable } from '../../lib/prismaMissing';
 import { logAppError, loggedHandler, serializeError } from '../../lib/requestLog';
 import { readStoredSetup } from '../../lib/tasks/storeSetup';
-import { dashboardModules } from '../../lib/businessProfile';
+import { dashboardModules, tracksProductDates } from '../../lib/businessProfile';
 import { flattenTillExpenses, flattenTillPaidOuts, sourceActionId } from '../../lib/understanding/tillPaidOuts';
 import { utcMonthRange } from '../../lib/billing/plans';
 import { summarizeUsage } from '../../lib/understanding/usage';
 import { readWhatsAppOpsMode, withWhatsAppOpsMode, type WhatsAppOpsMode } from '../../lib/whatsappOpsMode';
 import { startWhatsAppGroupProvision } from '../../lib/whatsappGroupProvision';
 import { countEntriesNeedingReview } from '../../lib/entryReview';
+import { commissionForClose, gallonRateForStore, listedSale } from '../../lib/understanding/dealerBooks';
+import { parseStoredProfile } from '../../lib/understanding/profileStore';
 
 const prisma = new PrismaClient();
 
@@ -57,20 +59,34 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
 
       const userStores = await prisma.userStore.findMany({
         where: { userId: authUser.userId },
-        include: { store: { select: { storeId: true, storeName: true, timezone: true, active: true, setupJson: true } } },
+        include: { store: { select: { storeId: true, storeName: true, timezone: true, active: true, setupJson: true, profileJson: true } } },
       });
-      const stores = userStores
-        .filter((us) => us.store.active)
-        .map((us) => {
+      const active = userStores.filter((us) => us.store.active);
+      const labelRows = active.length
+        ? await prisma.taskTemplate.findMany({
+            where: {
+              active: true,
+              fallback: { startsWith: 'label-exp:' },
+              storeId: { in: active.map((us) => us.store.storeId) },
+            },
+            select: { storeId: true },
+            distinct: ['storeId'],
+          })
+        : [];
+      const storesWithDates = new Set(labelRows.map((row) => row.storeId));
+      const stores = active.map((us) => {
           const setup = readStoredSetup(us.store.setupJson);
+          const storeType = setup?.storeType ?? null;
           return {
             storeId: us.store.storeId,
             storeName: us.store.storeName,
             timezone: us.store.timezone,
             active: us.store.active,
             role: us.role,
-            storeType: setup?.storeType ?? null,
-            modules: dashboardModules(setup?.storeType ?? null, setup?.fuel, setup?.priorities),
+            storeType,
+            productDates: tracksProductDates(storeType) || storesWithDates.has(us.store.storeId),
+            gallonRate: gallonRateForStore(us.store.storeName, parseStoredProfile(us.store.profileJson).gallonCommission),
+            modules: dashboardModules(storeType, setup?.fuel, setup?.priorities),
           };
         });
       res.json({ stores });
@@ -217,12 +233,23 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         return;
       }
 
+      const payload = item.payloadJson && typeof item.payloadJson === 'object' ? (item.payloadJson as Record<string, unknown>) : {};
+      let sale: Record<string, unknown> | null = null;
+      if (type === 'sales') {
+        const store = await prisma.storeConfig.findUnique({
+          where: { storeId },
+          select: { storeName: true, profileJson: true },
+        });
+        const rate = gallonRateForStore(store?.storeName || '', parseStoredProfile(store?.profileJson).gallonCommission);
+        sale = { ...listedSale(payload), commission: commissionForClose(payload, rate) };
+      }
       res.json({
         item: {
           id: item.actionId,
           date: item.createdAt,
           data: item.payloadJson,
           confidence: item.confidence,
+          ...(sale ? sale : {}),
         },
       });
     } catch (error: unknown) {

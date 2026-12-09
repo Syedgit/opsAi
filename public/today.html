@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" data-app-shell="app">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#111111">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" type="image/png" href="/icon-192.png">
+    <link rel="stylesheet" href="/app-shell.css?v=14">
+    <link rel="stylesheet" href="/app-ui.css?v=4">
+    <script src="/app-shell.js?v=19"></script>
+    <title>opsAi · Today</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100dvh; }
+        header {
+            display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+            padding: 14px 18px; background: #fff; border-bottom: 1px solid var(--border);
+        }
+        header h1 { font-size: 18px; letter-spacing: -0.03em; }
+        select { font: inherit; font-size: 15px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+        .views { display: flex; gap: 8px; margin-left: auto; }
+        .views a {
+            text-decoration: none; color: var(--text); font-weight: 650; font-size: 14px;
+            padding: 8px 12px; border-radius: 999px; border: 1px solid var(--border); background: #fff;
+        }
+        .views a.on { background: #166534; color: #fff; border-color: #166534; }
+        main { max-width: 760px; margin: 0 auto; padding: 22px 16px 48px; }
+        .lead { color: var(--text-light); margin: 0 0 16px; line-height: 1.45; }
+        .grid { display: grid; gap: 12px; }
+        @media (min-width: 720px) { .grid.two { grid-template-columns: 1fr 1fr; } }
+        .card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+        .card h2 { font-size: 15px; margin-bottom: 8px; }
+        .card p, .card li { font-size: 14px; line-height: 1.45; }
+        .muted { color: var(--text-light); }
+        .card a { color: #166534; font-weight: 650; }
+        ul { list-style: none; }
+        li { padding: 8px 0; border-top: 1px solid #f1f5f9; }
+        li:first-child { border-top: none; }
+        .kind {
+            display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em;
+            text-transform: uppercase; color: #065f46; background: #ecfdf5; border-radius: 999px;
+            padding: 3px 8px; margin-bottom: 4px;
+        }
+        .empty { color: var(--text-light); font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div id="appSplash" aria-hidden="true"><img src="/icon-192.png" alt=""><span>opsAi</span></div>
+    <header>
+        <h1 id="title">Today</h1>
+        <select id="storeSelect" aria-label="Business"></select>
+    </header>
+    <main id="app"><p class="empty">Loading…</p></main>
+    <script>
+    (function () {
+        const params = new URLSearchParams(location.search);
+        let storeId = params.get('storeId') || (window.opsai && window.opsai.preferredStore ? window.opsai.preferredStore() : '') || '';
+        const library = params.get('view') === 'library';
+        document.getElementById('title').textContent = library ? 'Library' : 'Today';
+        document.title = library ? 'opsAi · Library' : 'opsAi · Today';
+
+        function esc(v) {
+            return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+        function money(n) {
+            return '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+        function when(iso, tz) {
+            try {
+                return new Intl.DateTimeFormat('en-US', { timeZone: tz || 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+            } catch (e) { return ''; }
+        }
+        function dayLabel(iso, tz) {
+            try {
+                return new Intl.DateTimeFormat('en-US', { timeZone: tz || 'America/New_York', month: 'short', day: 'numeric' }).format(new Date(iso));
+            } catch (e) { return ''; }
+        }
+        function href(path, extra) {
+            const q = new URLSearchParams();
+            if (storeId) q.set('storeId', storeId);
+            if (extra) Object.keys(extra).forEach(function (k) { q.set(k, extra[k]); });
+            const s = q.toString();
+            return path + (s ? '?' + s : '');
+        }
+
+        function render(data) {
+            const app = document.getElementById('app');
+            if (library) {
+                const photos = data.photos || [];
+                app.innerHTML = '<p class="lead">Photos this business has sent. The file stays on WhatsApp; this is the list of what was filed.</p>' +
+                    (photos.length ? '<div class="grid">' + photos.map(function (p) {
+                        return '<article class="card"><div class="kind">' + esc(p.kind) + '</div><p>' + esc(p.note) + '</p><p class="muted" style="margin-top:6px;">' + esc(dayLabel(p.at, data.timezone)) + '</p></article>';
+                    }).join('') + '</div>' : '<div class="card"><p class="empty">No photos yet. Send a close, invoice, or note on WhatsApp and it will show up here.</p></div>');
+                return;
+            }
+            const reminders = data.reminders || [];
+            const bills = data.bills || [];
+            app.innerHTML =
+                '<p class="lead">' + esc(data.agentName || 'opsAi') + ' is the agent for ' + esc(data.storeName || 'this business') + '.</p>' +
+                '<div class="grid two">' +
+                '<section class="card"><h2>Reminders</h2>' +
+                    (reminders.length
+                        ? '<ul>' + reminders.map(function (r) {
+                            return '<li><strong>' + esc(r.title) + '</strong><div class="muted">' + esc(when(r.dueAt, data.timezone)) + '</div></li>';
+                        }).join('') + '</ul>'
+                        : '<p class="empty">Nothing due today.</p>') +
+                    '<p style="margin-top:10px;"><a href="' + href('/tasks', { view: 'setup' }) + '">Edit reminders</a></p></section>' +
+                '<section class="card"><h2>Sales</h2><p>' +
+                    (data.closeFiled ? 'Today’s sale is in.' : 'Today’s sale is not in yet.') +
+                    '</p><p style="margin-top:10px;"><a href="' + href('/dashboard', { page: 'sales' }) + '">Open sales</a></p></section>' +
+                '</div>' +
+                '<section class="card" style="margin-top:12px;"><h2>Open bills</h2>' +
+                    (bills.length
+                        ? '<ul>' + bills.map(function (b) {
+                            return '<li><strong>' + esc(b.vendor) + '</strong> · ' + esc(money(b.amount)) +
+                                (b.due ? '<div class="muted">Due ' + esc(b.due) + '</div>' : '') + '</li>';
+                        }).join('') + '</ul>'
+                        : '<p class="empty">No open bills.</p>') +
+                    '<p style="margin-top:10px;"><a href="' + href('/dashboard', { page: 'invoices' }) + '">Open invoices</a> · <a href="' + href('/crew') + '">Chat</a></p></section>';
+        }
+
+        (async function boot() {
+            if (window.opsai) {
+                const me = await window.opsai.me();
+                if (!me) { location.href = '/login'; return; }
+            }
+            const res = await fetch('/api/stores');
+            if (res.status === 401) { location.href = '/login'; return; }
+            const list = await res.json();
+            const stores = Array.isArray(list.stores) ? list.stores : [];
+            const select = document.getElementById('storeSelect');
+            stores.forEach(function (s) {
+                const o = document.createElement('option');
+                o.value = s.storeId;
+                o.textContent = s.storeName + ' (' + s.storeId + ')';
+                select.appendChild(o);
+            });
+            if (!stores.some(function (s) { return s.storeId === storeId; })) storeId = stores[0] ? stores[0].storeId : '';
+            if (!storeId) { document.getElementById('app').innerHTML = '<p class="empty">No business yet.</p>'; return; }
+            select.value = storeId;
+            if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);
+            select.addEventListener('change', function () {
+                storeId = select.value;
+                if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);
+                location.href = href('/today', library ? { view: 'library' } : null);
+            });
+            const board = await fetch('/api/stores/today?storeId=' + encodeURIComponent(storeId));
+            const data = await board.json();
+            if (!board.ok) throw new Error(data.error || 'Could not load');
+            render(data);
+        })().catch(function (err) {
+            document.getElementById('app').innerHTML = '<p class="empty">' + esc(err.message || 'Could not load') + '</p>';
+        });
+    })();
+    </script>
+</body>
+</html>

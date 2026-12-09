@@ -4,13 +4,16 @@ import { reportFromClosePayload } from './understanding/depositDue';
 import { invoiceFromPayload } from './understanding/invoiceBalance';
 import { fuelFigures } from './understanding/fuelSalesRows';
 import { pickDaySalesRows } from './understanding/salesPick';
+import { gallonRateForStore } from './understanding/dealerBooks';
+import { parseStoredProfile } from './understanding/profileStore';
 import { addDaysLocal, daysBetween, localDateString, localToUtc, weekdayOf } from './tasks/time';
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_SPAN_DAYS = 92;
+const YEAR_SPAN_DAYS = 366;
 const LOOKBACK_DAYS = 14;
 
-export type ReportPeriod = 'week' | 'month' | 'custom';
+export type ReportPeriod = 'week' | 'month' | 'year' | 'custom';
 
 export type ReportDay = {
   day: string;
@@ -19,6 +22,8 @@ export type ReportDay = {
   card: number;
   fuel: number;
   gallons: number;
+  /** Fuel commission for this day (gallons × the store rate). */
+  commission: number;
   buying: number;
   expenses: number;
   /** Named costs recorded in chat (rent, electric, and the rest). Already included in expenses. */
@@ -42,6 +47,7 @@ export type StoreReport = {
     card: number;
     fuel: number;
     gallons: number;
+    commission: number;
     buying: number;
     expenses: number;
     overhead: number;
@@ -53,6 +59,8 @@ export type StoreReport = {
   };
   days: ReportDay[];
   vendors: ReportVendor[];
+  /** Dollars per gallon when this store earns a fuel commission. */
+  gallonRate: number | null;
   note: string;
 };
 
@@ -114,25 +122,33 @@ export function resolveReportRange(
     from = monthStart(today);
     to = today;
     used = 'month';
+  } else if (period === 'year') {
+    from = `${today.slice(0, 4)}-01-01`;
+    to = today;
+    used = 'year';
   } else {
     from = reportWeekStart(today, storeType);
     to = today;
     used = 'week';
   }
 
-  if (daysBetween(from, to) > MAX_SPAN_DAYS) {
-    from = addDaysLocal(to, -MAX_SPAN_DAYS);
+  const startsYear = from === `${to.slice(0, 4)}-01-01`;
+  const spanCap = used === 'year' || startsYear ? YEAR_SPAN_DAYS : MAX_SPAN_DAYS;
+  if (daysBetween(from, to) > spanCap) {
+    from = addDaysLocal(to, -spanCap);
   }
 
   const label =
-    used === 'month'
+    used === 'year'
+      ? `${from.slice(0, 4)} year to date`
+      : used === 'month'
       ? new Date(`${from}T12:00:00.000Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
       : `${prettyDay(from)} – ${prettyDay(to)}`;
   return { from, to, label, period: used };
 }
 
 function emptyDay(day: string): ReportDay {
-  return { day, sales: 0, cash: 0, card: 0, fuel: 0, gallons: 0, buying: 0, expenses: 0, overhead: 0, deposits: 0, closes: 0 };
+  return { day, sales: 0, cash: 0, card: 0, fuel: 0, gallons: 0, commission: 0, buying: 0, expenses: 0, overhead: 0, deposits: 0, closes: 0 };
 }
 
 function eachDay(from: string, to: string): string[] {
@@ -201,7 +217,7 @@ function addFuelOnly(day: ReportDay, payload: Record<string, unknown>): void {
 export function buildStoreReport(
   rows: Array<{ type: string; createdAt: Date; payloadJson?: unknown }>,
   range: { from: string; to: string; label: string; period: ReportPeriod },
-  meta: { storeId: string; storeName: string; timeZone: string },
+  meta: { storeId: string; storeName: string; timeZone: string; gallonRate?: number | null },
 ): StoreReport {
   const byDay = new Map(eachDay(range.from, range.to).map((day) => [day, emptyDay(day)]));
   const vendors = new Map<string, ReportVendor>();
@@ -265,6 +281,15 @@ export function buildStoreReport(
   }
 
   const days = [...byDay.values()];
+  const rate = meta.gallonRate != null && meta.gallonRate > 0 ? meta.gallonRate : null;
+  if (rate) {
+    for (const day of days) {
+      if (day.gallons > 0) {
+        day.commission = round2(day.gallons * rate);
+        day.sales = round2(day.card + day.cash);
+      }
+    }
+  }
   const totals = days.reduce(
     (sum, day) => ({
       sales: round2(sum.sales + day.sales),
@@ -272,6 +297,7 @@ export function buildStoreReport(
       card: round2(sum.card + day.card),
       fuel: round2(sum.fuel + day.fuel),
       gallons: round2(sum.gallons + day.gallons),
+      commission: round2(sum.commission + day.commission),
       buying: round2(sum.buying + day.buying),
       expenses: round2(sum.expenses + day.expenses),
       overhead: round2(sum.overhead + day.overhead),
@@ -287,6 +313,7 @@ export function buildStoreReport(
       card: 0,
       fuel: 0,
       gallons: 0,
+      commission: 0,
       buying: 0,
       expenses: 0,
       overhead: 0,
@@ -297,9 +324,10 @@ export function buildStoreReport(
       missingCloses: 0,
     },
   );
-  totals.standing = round2(totals.sales - totals.buying - totals.expenses);
+  totals.standing = round2(totals.sales + totals.commission - totals.buying - totals.expenses);
   totals.invoices = invoiceCount;
 
+  const rateText = rate ? ` Fuel commission is ${rate.toFixed(2)} dollars per gallon.` : '';
   return {
     storeId: meta.storeId,
     storeName: meta.storeName,
@@ -310,7 +338,11 @@ export function buildStoreReport(
     totals,
     days,
     vendors: [...vendors.values()].sort((a, b) => b.amount - a.amount).slice(0, 8),
-    note: 'Net income is sales minus vendor bills minus expenses. Expenses are till cash paid out and any cost recorded in chat (rent, electric, insurance, and the rest). Only posted amounts are included.',
+    gallonRate: rate,
+    note:
+      'Sales are store credit plus cash on hand. Gallons stay separate from the dollars.' +
+      rateText +
+      ' Net income is sales plus commission, minus vendor bills and expenses. Expenses are cash paid from the drawer and any cost recorded in chat. Only posted amounts are included.',
   };
 }
 
@@ -321,14 +353,15 @@ export async function loadStoreReport(
 ): Promise<StoreReport | { error: string; status: number }> {
   const store = await prisma.storeConfig.findUnique({
     where: { storeId },
-    select: { storeName: true, timezone: true, setupJson: true },
+    select: { storeName: true, timezone: true, setupJson: true, profileJson: true },
   });
   if (!store) return { error: 'Store not found', status: 404 };
 
   const timeZone = store.timezone || 'America/New_York';
   const now = input.now ?? new Date();
   const today = localDateString(now, timeZone);
-  const period: ReportPeriod = input.period === 'month' || input.period === 'custom' ? input.period : 'week';
+  const period: ReportPeriod =
+    input.period === 'month' || input.period === 'year' || input.period === 'custom' ? input.period : 'week';
   const range = resolveReportRange(period, today, input.from, input.to, storeTypeOf(store.setupJson));
   const createdFrom = localToUtc(addDaysLocal(range.from, -LOOKBACK_DAYS), 0, timeZone);
   const createdTo = localToUtc(addDaysLocal(range.to, 2), 0, timeZone);
@@ -344,7 +377,12 @@ export async function loadStoreReport(
     take: 8000,
   });
 
-  return buildStoreReport(rows, range, { storeId, storeName: store.storeName, timeZone });
+  return buildStoreReport(rows, range, {
+    storeId,
+    storeName: store.storeName,
+    timeZone,
+    gallonRate: gallonRateForStore(store.storeName, parseStoredProfile(store.profileJson).gallonCommission),
+  });
 }
 
 export function fallbackReportInsights(report: StoreReport): { insights: string[]; recommendations: string[] } {
@@ -363,7 +401,8 @@ export function fallbackReportInsights(report: StoreReport): { insights: string[
     `Sales ${money(t.sales)}, vendor bills ${money(t.buying)}, expenses ${money(t.expenses)}${t.overhead ? ` (recorded costs ${money(t.overhead)})` : ''}. Net income ${money(t.standing)}.`,
   );
   if (t.deposits > 0) insights.push(`Deposit on the close: ${money(t.deposits)}.`);
-  if (t.fuel > 0) insights.push(`Fuel on the close: ${money(t.fuel)}${t.gallons ? ` · ${t.gallons.toFixed(0)} gallons` : ''}.`);
+  if (t.gallons > 0) insights.push(`${t.gallons.toFixed(0)} gallons${t.commission ? `, commission ${money(t.commission)}` : ''}.`);
+  else if (t.fuel > 0) insights.push(`Fuel on the close: ${money(t.fuel)}.`);
   if (report.vendors[0]) {
     insights.push(`Largest invoice vendor is ${report.vendors[0].vendor} at ${money(report.vendors[0].amount)}.`);
   }

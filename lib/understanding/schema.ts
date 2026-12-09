@@ -230,6 +230,24 @@ export const FuelPricesSchema = z.object({
 });
 export type FuelPrices = z.infer<typeof FuelPricesSchema>;
 
+/** Where a paper that is not a close, invoice, deposit, schedule, or order should live. */
+export const RECORD_PLACES = ['quote', 'job', 'bill', 'schedule', 'note'] as const;
+export type RecordPlace = (typeof RECORD_PLACES)[number];
+
+export const RecordSchema = z.object({
+  /** Short name, like "Kitchen sink quote" or "Panel upgrade". */
+  title: z.string().trim().min(1).max(120),
+  /** What the paper says, in one or two sentences. No invented numbers. */
+  summary: z.string().trim().min(1).max(500),
+  /** Who it is from or about: plumber, customer, vendor. */
+  party: z.string().trim().max(80).nullable().optional(),
+  amount: optionalAmount,
+  /** The date on the paper, if one is printed. */
+  when: isoDate.nullable().optional(),
+  place: z.enum(RECORD_PLACES),
+});
+export type BusinessRecord = z.infer<typeof RecordSchema>;
+
 export const UnderstandingSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('daily_close'),
@@ -270,6 +288,12 @@ export const UnderstandingSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('fuel_prices'),
     prices: FuelPricesSchema,
+    confidence,
+    needsReview,
+  }),
+  z.object({
+    kind: z.literal('record'),
+    record: RecordSchema,
     confidence,
     needsReview,
   }),

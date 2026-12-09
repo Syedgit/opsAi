@@ -15,7 +15,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const UNPRICED_CALL_USD = 0.03;
 
 /** Message-log classifications that mean the AI handled the message. */
-export const AI_CLASSIFICATIONS = ['DAILY_CLOSE', 'INVOICE', 'DEPOSIT_RECEIPT', 'EQUIPMENT_ISSUE', 'UNKNOWN'];
+export const AI_CLASSIFICATIONS = ['DAILY_CLOSE', 'INVOICE', 'DEPOSIT_RECEIPT', 'EQUIPMENT_ISSUE', 'RECORD', 'UNKNOWN'];
 
 export function maxAiMessagesPerStorePerDay(env: NodeJS.ProcessEnv = process.env): number {
   const parsed = Number.parseInt(env.MAX_AI_MESSAGES_PER_STORE_PER_DAY ?? '', 10);

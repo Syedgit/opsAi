@@ -8,6 +8,8 @@ import { publishDashboardSchedule, type PublishScheduleInput } from '../../lib/p
 import { managerPhonesForStore } from '../../lib/whatsappMessaging';
 import { flattenTillExpenses, flattenTillPaidOuts } from '../../lib/understanding/tillPaidOuts';
 import { flattenFuelSales } from '../../lib/understanding/fuelSalesRows';
+import { commissionForClose, gallonRateForStore, listedSale } from '../../lib/understanding/dealerBooks';
+import { parseStoredProfile } from '../../lib/understanding/profileStore';
 import { storeTypeOf } from '../../lib/understanding/daySummary';
 import { scheduleWeekStartOf } from '../../lib/understanding/schedule';
 
@@ -283,6 +285,9 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       case 'prices':
         dbType = 'UNKNOWN';
         break;
+      case 'inbox':
+        dbType = 'UNKNOWN';
+        break;
       default:
         res.status(400).json({ error: 'Invalid type' });
         return;
@@ -346,6 +351,8 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         ? data.filter((item) => (item.payloadJson as { _kind?: string } | null)?._kind === 'work_schedule').slice(0, 52)
         : type === 'prices'
           ? data.filter((item) => (item.payloadJson as { _kind?: string } | null)?._kind === 'fuel_prices')
+        : type === 'inbox'
+          ? data.filter((item) => (item.payloadJson as { _kind?: string } | null)?._kind === 'record')
         : type === 'invoices'
           ? data.filter((item) => (item.payloadJson as { _kind?: string } | null)?._kind !== 'invoice_payment')
           : data;
@@ -367,6 +374,21 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         schedules: formatted,
         people: team.whatsapp.map((p) => ({ name: p.name || p.phoneE164, phoneE164: p.phoneE164 })),
         weekStart: weekStartForStore(store?.timezone || 'America/New_York', store?.setupJson),
+      });
+      return;
+    }
+
+    if (type === 'sales') {
+      const store = await prisma.storeConfig.findUnique({
+        where: { storeId },
+        select: { storeName: true, profileJson: true },
+      });
+      const rate = gallonRateForStore(store?.storeName || '', parseStoredProfile(store?.profileJson).gallonCommission);
+      res.json({
+        sales: formatted.map((item) => {
+          const payload = item.data && typeof item.data === 'object' ? (item.data as Record<string, unknown>) : {};
+          return { ...item, ...listedSale(payload), commission: commissionForClose(payload, rate) };
+        }),
       });
       return;
     }

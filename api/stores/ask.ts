@@ -6,6 +6,8 @@ import { isBooksChatAllowed, withBooksAlignedToPlan } from '../../lib/aiChatAcce
 import { planBoardPayload } from '../../lib/billing/plans';
 import { syncAgentsBooksFromAiChat } from '../../lib/agents/crew';
 import { answerAiChatQuestion } from '../../lib/aiChatAsk';
+import { answerChatPhoto, isPhotoSaveReply, photoSaveDecision, webChatPhone } from '../../lib/understanding/chatPhoto';
+import { cancelLatestReport, confirmLatestReport, correctLatestReport } from '../../lib/whatsappCommands';
 import { AGENT_DISPLAY, resolveAgentPack } from '../../lib/agents/crew';
 import { parseLastAsk } from '../../lib/agents/lastAsk';
 import { readStoredSetup } from '../../lib/tasks/storeSetup';
@@ -36,15 +38,23 @@ const LastAskSchema = z
   .optional()
   .nullable();
 
-const BodySchema = z.object({
+const ImageSchema = z.object({
+  base64: z.string().trim().min(40).max(3_000_000),
+  mime: z.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
+});
+
+const BodySchema = z
+  .object({
   storeId: z.string().min(1).max(20),
-  question: z.string().trim().min(1).max(500),
+  question: z.string().trim().max(500).optional().default(''),
+  image: ImageSchema.optional(),
   history: z.array(TurnSchema).max(12).optional(),
   /** Previous tool+slots so short follow-ups stay on topic. */
   lastAsk: LastAskSchema,
   /** supervisor = open main chat; books = direct Books shortcut */
   agentId: z.enum(['supervisor', 'books', 'close', 'finance', 'staff', 'followup']).optional(),
-});
+  })
+  .refine((body) => body.question.length > 0 || Boolean(body.image), { message: 'Send a question or a photo' });
 
 /**
  * Supervisor / Books ask (enrolled stores only).
@@ -74,7 +84,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
 
   const store = await prisma.storeConfig.findUnique({
     where: { storeId },
-    select: { storeName: true, profileJson: true, setupJson: true },
+    select: { storeName: true, profileJson: true, setupJson: true, timezone: true },
   });
   if (!store) {
     res.status(404).json({ error: 'Store not found' });
@@ -108,6 +118,47 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       agentFilter,
       booksEnrolled,
     });
+    const lastReply = [...history].reverse().find((turn) => turn.role === 'assistant')?.text || '';
+    const decision = !parsed.data.image && isPhotoSaveReply(lastReply) ? photoSaveDecision(question) : null;
+    if (decision) {
+      const phone = webChatPhone(access.user.userId);
+      const result =
+        decision === 'confirm'
+          ? await confirmLatestReport(prisma, phone)
+          : decision === 'cancel'
+            ? await cancelLatestReport(prisma, phone)
+            : await correctLatestReport(prisma, phone, question.trim().split(/\s+/).slice(1));
+      res.status(200).json({
+        success: true,
+        enrolled: booksEnrolled,
+        answer: result.message,
+        agentId: 'supervisor',
+        agent: AGENT_DISPLAY.supervisor,
+        toolId: decision === 'confirm' ? 'confirm_photo' : decision === 'cancel' ? 'cancel_photo' : 'fix_photo',
+        lastAsk: null,
+        context: isPhotoSaveReply(result.message) ? JSON.stringify({ needs_confirmation: true }) : null,
+      });
+      return;
+    }
+    if (parsed.data.image) {
+      const read = await answerChatPhoto(prisma, {
+        userId: access.user.userId,
+        storeId,
+        image: { base64: parsed.data.image.base64, mimeType: parsed.data.image.mime },
+        caption: question,
+      });
+      res.status(200).json({
+        success: true,
+        enrolled: booksEnrolled,
+        answer: read.answer,
+        agentId: 'supervisor',
+        agent: AGENT_DISPLAY.supervisor,
+        toolId: read.needsConfirmation ? 'photo_pending' : 'record_product_label',
+        lastAsk: null,
+        context: read.needsConfirmation ? JSON.stringify({ needs_confirmation: true }) : null,
+      });
+      return;
+    }
     const pack = resolveAgentPack(profileJson, readStoredSetup(store.setupJson)?.storeType ?? null);
     const result = await answerAiChatQuestion(prisma, storeId, store.storeName, question, {
       history,

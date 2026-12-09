@@ -22,7 +22,7 @@
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="stylesheet" href="/app-shell.css?v=4">
     <link rel="stylesheet" href="/app-ui.css?v=3">
-    <script src="/app-shell.js?v=3"></script>
+    <script src="/app-shell.js?v=19"></script>
     <title>Set up your business - opsAi</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -133,23 +133,52 @@
             display: inline-block; margin-top: 6px; font-size: 11px; font-weight: 600;
             color: #0f766e; background: #ccfbf1; padding: 2px 8px; border-radius: 999px;
         }
-        .agent-create { text-align: center; margin: 8px 0 18px; }
-        .agent-avatar {
-            width: 88px; height: 88px; border-radius: 50%; margin: 0 auto 18px;
-            background: var(--primary-soft); color: var(--secondary);
-            display: grid; place-items: center; font-size: 34px; font-weight: 750;
-            letter-spacing: -0.02em; border: 3px solid #fff;
-            box-shadow: 0 0 0 2px var(--primary);
+        #agentPanel .auth-header { text-align: center; }
+        #agentPanel .auth-header p { font-size: 15px; }
+        .agent-create { text-align: center; margin: 0 0 8px; }
+        .agent-hero {
+            width: 112px; height: 112px; margin: 0 auto 16px; border-radius: 50%; overflow: hidden;
+            box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
         }
-        .agent-name-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 4px; }
-        .agent-name-chips button {
-            border: 1px solid var(--border); background: #fff; color: var(--text);
-            border-radius: var(--radius-pill); padding: 8px 14px; font-size: 13px; font-weight: 550;
-            cursor: pointer; font-family: inherit;
+        .agent-hero svg { width: 112px; height: 112px; display: block; }
+        .face-label { text-align: left; font-size: 13px; font-weight: 600; color: var(--text-light); margin: 16px 0 8px; }
+        .face-row { display: flex; flex-wrap: wrap; gap: 8px; }
+        .face-btn {
+            width: 46px; height: 46px; padding: 0; border: none; border-radius: 50%; overflow: hidden;
+            background: transparent; cursor: pointer; box-shadow: 0 0 0 2px transparent;
         }
-        .agent-name-chips button.is-on {
-            background: var(--primary-soft); border-color: var(--primary); color: var(--secondary); font-weight: 650;
+        .face-btn svg { width: 46px; height: 46px; display: block; }
+        .face-btn.is-on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #3b82f6; }
+        .face-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #3b82f6; }
+        .done { text-align: center; }
+        .done-face {
+            width: 120px; height: 120px; margin: 4px auto 16px; border-radius: 50%; overflow: hidden;
+            box-shadow: 0 16px 32px rgba(15, 23, 42, 0.12);
         }
+        .done-face svg { width: 120px; height: 120px; display: block; }
+        .done h1 { font-size: clamp(1.6rem, 4vw, 2rem); letter-spacing: -0.04em; margin-bottom: 8px; }
+        .done-lead { color: var(--text-light); font-size: 15px; line-height: 1.5; margin: 0 auto 16px; max-width: 36ch; }
+        .done-pills { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+        .done-pill {
+            background: #ecfdf5; color: #065f46; border-radius: 999px; padding: 6px 12px;
+            font-size: 13px; font-weight: 650;
+        }
+        .done-actions { display: grid; gap: 10px; text-align: left; }
+        .done-card {
+            display: flex; gap: 12px; align-items: center; padding: 14px 14px; border-radius: 16px;
+            background: #f8fafc; text-decoration: none; color: var(--text); border: 1px solid transparent;
+        }
+        .done-card strong { display: block; font-size: 15px; }
+        .done-card span { display: block; font-size: 12px; color: var(--text-light); line-height: 1.35; margin-top: 2px; }
+        .done-card .done-ico {
+            width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; flex-shrink: 0;
+            background: #fff; font-size: 18px;
+        }
+        .done-card.primary { background: #166534; color: #fff; }
+        .done-card.primary span { color: rgba(255,255,255,.82); }
+        .done-card.primary .done-ico { background: rgba(255,255,255,.16); }
+        .agent-pick.is-on .agent-mark { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #166534; }
+        .agent-pick:focus-visible .agent-mark { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #166534; }
         .agent-create .form-group { text-align: left; }
         .family-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-light); margin: 14px 0 8px; }
         .family-label:first-child { margin-top: 0; }
@@ -164,6 +193,28 @@
         .type-btn span, .family-btn span { display: block; font-size: 12px; font-weight: 400; color: var(--text-light); line-height: 1.35; }
         .type-btn.selected, .family-btn.selected { border-color: var(--primary); background: #e8f8ef; }
         .type-btn.selected strong, .family-btn.selected strong { color: #065f46; }
+        .auth-container.picker { max-width: 680px; }
+        .biz-grid {
+            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 18px 12px; margin: 6px 0 22px;
+        }
+        @media (max-width: 520px) { .biz-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 8px; } }
+        .biz-card {
+            display: flex; flex-direction: column; align-items: center; gap: 10px;
+            padding: 4px 4px 2px; border: none; background: transparent; cursor: pointer;
+            color: var(--text); font-family: inherit; text-align: center;
+        }
+        .biz-card strong { display: block; font-size: 14px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+        .biz-mark {
+            width: 84px; height: 84px; border-radius: 28px; display: grid; place-items: center;
+            box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
+            transition: transform .15s ease, box-shadow .15s ease;
+        }
+        .biz-mark svg { width: 84px; height: 84px; display: block; }
+        .biz-card:hover .biz-mark { transform: translateY(-3px); box-shadow: 0 14px 24px rgba(15, 23, 42, 0.1); }
+        .biz-card.is-on .biz-mark { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #166534; }
+        .biz-card:focus-visible { outline: none; }
+        .biz-card:focus-visible .biz-mark { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #166534; }
         .picked-chip {
             display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;
             font-size: 13px; color: var(--text); background: #f3f4f6; border-radius: 999px;
@@ -250,8 +301,8 @@
 
         <div id="profilePanel" class="step-panel">
             <div class="auth-header">
-                <h1>What kind of business is this?</h1>
-                <p>First pick a category, then the closest match. Gas and c-store share one shop pack; other categories start lighter — you can add more later in Business admin.</p>
+                <h1>What business is this?</h1>
+                <p>Tap the one that looks like yours. Hours come after.</p>
             </div>
             <div class="error-message" id="profileError"></div>
             <div id="profileBody"><div class="loading show">Loading…</div></div>
@@ -261,7 +312,7 @@
         <div id="tasksPanel" class="step-panel">
             <div class="auth-header">
                 <h1>What should WhatsApp remind the team about?</h1>
-                <p id="tasksIntro">Tick every item you want an alert for. Each one fires at a time on a shift until someone sends proof. Untick the rest — you can add more later from Business admin.</p>
+                <p id="tasksIntro">Tick every item you want an alert for. Each one fires at a time on a shift until someone sends proof. You and a manager can change this list later in Admin. People on the floor get the WhatsApp ping and do not edit the list.</p>
             </div>
             <div class="error-message" id="tasksError"></div>
             <div id="tasksBody"></div>
@@ -316,11 +367,11 @@
         <div id="toolsPanel" class="step-panel">
             <div class="auth-header">
                 <h1>Which tools do you want?</h1>
-                <p>Pick where this business connects. You can finish linking Sheets or Slack later in Business admin — this just turns them on for the business.</p>
+                <p>Tick what this business will use. Gmail and Google Sheets connect later, and only for this business. Another location’s login does not carry over.</p>
             </div>
             <div class="error-message" id="toolsError"></div>
             <div class="tools-grid" id="toolsGrid" role="group" aria-label="Business tools"></div>
-            <div class="help-text" style="margin-bottom: 12px;">WhatsApp stays on for floor capture. Email and Slack are for owners and managers.</div>
+            <div class="help-text" style="margin-bottom: 12px;">Ticking a tool only turns it on here. Connect Gmail or paste a spreadsheet in Admin for this business. WhatsApp stays on for the floor.</div>
             <div class="back-row">
                 <button type="button" class="btn-secondary" id="toolsBackBtn">Back</button>
                 <button type="button" class="btn-secondary" id="toolsSkipBtn">Skip for now</button>
@@ -331,17 +382,16 @@
         <div id="agentPanel" class="step-panel">
             <div class="auth-header">
                 <h1>Create your first agent</h1>
-                <p>Name the teammate that reads closes and invoices on WhatsApp. You can change this later in Tools.</p>
+                <p>Name your agent.</p>
             </div>
             <div class="error-message" id="agentError"></div>
             <div class="agent-create">
-                <div class="agent-avatar" id="agentAvatar" aria-hidden="true">O</div>
-                <div class="form-group" style="margin-bottom: 12px;">
+                <div class="agent-hero" id="agentHero" aria-hidden="true"></div>
+                <div class="form-group" style="margin-bottom: 4px;">
                     <label for="agentLeadName">Name your agent</label>
                     <input type="text" id="agentLeadName" maxlength="32" placeholder="opsAi" autocomplete="off">
                 </div>
-                <p class="help-text" id="agentJobLine" style="margin-bottom: 14px;"></p>
-                <div class="agent-name-chips" id="agentNameChips" role="group" aria-label="Suggested names"></div>
+                <div id="agentPicks"></div>
             </div>
             <div class="back-row">
                 <button type="button" class="btn-secondary" id="agentBackBtn">Back</button>
@@ -351,24 +401,13 @@
         </div>
 
         <div id="successPanel" class="step-panel">
-            <div class="success-icon">✅</div>
-            <div class="auth-header">
-                <h1>Business created</h1>
-                <p><span id="groupNameHint">Your business</span> <span class="store-badge" id="successStoreId"></span> is ready. <span id="agentReadyHint"></span> Start on WhatsApp:</p>
+            <div class="done">
+                <div class="done-face" id="doneFace" aria-hidden="true"></div>
+                <h1 id="doneTitle">Your business is ready</h1>
+                <p class="done-lead" id="doneLead"></p>
+                <div class="done-pills" id="donePills"></div>
+                <div class="done-actions" id="doneActions"></div>
             </div>
-            <ol class="steps-list">
-                <li>Save the <strong>opsAi WhatsApp number</strong> in your phone as “opsAi”:<br>
-                    <div class="number-highlight" id="opsNumberDisplay">See dashboard for number</div>
-                </li>
-                <li>From <strong>your registered WhatsApp number</strong>, send opsAi a message in a direct chat (e.g. “hi” or “cash 100 card 200”).</li>
-                <li>Add your staff’s WhatsApp numbers on <strong>Tasks &amp; alerts → Business admin</strong>. They message the same opsAi number directly.</li>
-                <li>opsAi replies with what it read. Reply <strong>OK</strong> to save it, or FIX to correct it.</li>
-            </ol>
-            <div class="number-highlight" id="tasksHint" style="font-size: 14px; font-weight: 600; display: none;"></div>
-            <div class="number-highlight" style="font-size: 15px; font-weight: 600;">
-                Try it now: send yesterday’s close as text or a photo. Check what it understood, fix anything wrong, and reply OK. Voice notes are ignored.
-            </div>
-            <button type="button" class="btn-primary" id="goDashboardBtn">Open chat</button>
         </div>
     </div>
     <script>
@@ -422,9 +461,6 @@
             window.location.href = '/crew';
         });
 
-        document.getElementById('goDashboardBtn').addEventListener('click', () => {
-            window.location.href = '/crew';
-        });
 
         function esc(v) {
             return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -438,6 +474,7 @@
                 'wide',
                 id === 'tasksPanel' || id === 'samplesPanel' || id === 'toolsPanel'
             );
+            document.querySelector('.auth-container').classList.toggle('picker', id === 'profilePanel');
         }
 
         const TOOL_CATALOG = [
@@ -463,28 +500,6 @@
                 blurb: 'Read-only scan for past-due mail; WhatsApp digests for the owner.',
                 icon: '/integrations/gmail.svg',
                 defaultWanted: false
-            },
-            {
-                id: 'slack',
-                name: 'Slack',
-                blurb: 'Manager ask + morning brief in a channel or DM.',
-                icon: '/integrations/slack.svg',
-                defaultWanted: false
-            },
-            {
-                id: 'email',
-                name: 'Email digest',
-                blurb: 'Morning standing, missing closes, and open invoices.',
-                icon: '/integrations/email.svg',
-                defaultWanted: false
-            },
-            {
-                id: 'books',
-                name: 'Books',
-                blurb: 'Ask standing and invoices in chat (included on Pro & Premium).',
-                icon: '/integrations/books.svg',
-                defaultWanted: false,
-                badge: 'Add-on'
             }
         ];
         const toolsWanted = {};
@@ -672,32 +687,41 @@
                 const cur = storeTypes.find(function (x) { return x.id === setupState.storeType; });
                 if (cur && cur.family) selectedFamily = cur.family;
             }
-            const families = familyMeta();
             let html = '';
 
-            if (!selectedFamily) {
-                html += '<div class="form-group"><label>Category</label>' +
-                    '<div class="help-text" style="margin-bottom:10px;">Start broad — you will pick the exact match next.</div>' +
-                    '<div class="type-grid">' +
-                    families.map(function (f) {
-                        return '<button type="button" class="family-btn" data-family="' + esc(f.id) + '"><strong>' +
-                            esc(f.label) + '</strong><span>' + esc(f.blurb) + '</span></button>';
-                    }).join('') + '</div></div>';
-                document.getElementById('profileBody').innerHTML = html;
-                return;
-            }
-
-            const fam = families.find(function (f) { return f.id === selectedFamily; }) || families[0];
-            const famLabel = fam ? fam.label : selectedFamily;
-            html += '<div class="picked-chip"><span>Category: <strong>' + esc(famLabel) + '</strong></span>' +
-                '<button type="button" data-change-family="1">Change</button></div>';
-            html += '<div class="form-group"><label>Closest match</label>' +
-                '<div class="type-grid">' +
-                (fam ? fam.types : []).map(function (t) {
-                    return '<button type="button" class="type-btn' + (setupState && setupState.storeType === t.id ? ' selected' : '') +
-                        '" data-type="' + esc(t.id) + '"><strong>' + esc(t.label) + '</strong><span>' +
-                        esc(t.blurb || '') + '</span></button>';
-                }).join('') + '</div></div>';
+            const BIZ_NAME = {
+                gas_station: 'Gas station',
+                convenience: 'C-store',
+                seven_eleven: '7-Eleven',
+                office: 'Office',
+                shipping: 'Shipping',
+                real_estate: 'Real estate',
+                appointments: 'Salon',
+                personal: 'Just you',
+                other: 'Other',
+            };
+            const BIZ_ORDER = ['gas_station', 'convenience', 'seven_eleven', 'office', 'shipping', 'real_estate', 'appointments', 'personal', 'other'];
+            const BIZ_ICON = {
+                gas_station: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#d9f5e4"/><rect x="28" y="22" width="24" height="42" rx="5" fill="#178a45"/><rect x="33" y="27" width="14" height="11" rx="2" fill="#e9fff2"/><rect x="35" y="43" width="10" height="4" rx="1" fill="#fff"/><path d="M52 33h7a4 4 0 0 1 4 4v9a5 5 0 0 1-5 5h-3" fill="none" stroke="#0f5c30" stroke-width="3" stroke-linecap="round"/><rect x="34" y="56" width="12" height="6" rx="1.5" fill="#0f5c30"/></svg>',
+                convenience: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#fff1d6"/><path d="M22 36h44l-4 7H26z" fill="#e39b12"/><rect x="26" y="43" width="36" height="22" rx="3" fill="#fff"/><rect x="30" y="47" width="8" height="7" rx="1.5" fill="#f4c56a"/><rect x="40" y="47" width="8" height="7" rx="1.5" fill="#7dce9a"/><rect x="50" y="47" width="8" height="7" rx="1.5" fill="#f0a3a3"/><rect x="38" y="56" width="12" height="9" rx="1.5" fill="#e39b12"/></svg>',
+                seven_eleven: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#e7f8ee"/><path d="M20 34h48v7H20z" fill="#128c4a"/><rect x="24" y="41" width="40" height="24" rx="3" fill="#fff"/><rect x="28" y="45" width="10" height="8" rx="1.5" fill="#b7ebc9"/><rect x="50" y="45" width="10" height="8" rx="1.5" fill="#b7ebc9"/><rect x="39" y="52" width="10" height="13" rx="1.5" fill="#128c4a"/><circle cx="58" cy="26" r="5" fill="#f6c445"/></svg>',
+                office: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#e7f0ff"/><rect x="30" y="20" width="28" height="46" rx="3" fill="#3b6fd8"/><rect x="35" y="26" width="6" height="6" rx="1" fill="#fff"/><rect x="47" y="26" width="6" height="6" rx="1" fill="#fff"/><rect x="35" y="36" width="6" height="6" rx="1" fill="#dbe7ff"/><rect x="47" y="36" width="6" height="6" rx="1" fill="#dbe7ff"/><rect x="35" y="46" width="6" height="6" rx="1" fill="#fff"/><rect x="47" y="46" width="6" height="6" rx="1" fill="#fff"/><rect x="40" y="54" width="8" height="12" rx="1" fill="#1e3a8a"/></svg>',
+                shipping: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#fff4e8"/><path d="M24 38 44 28l20 10v26H24z" fill="#e07a2f"/><path d="M24 38 44 48l20-10" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M44 48v16" stroke="#fff" stroke-width="2.5"/><rect x="34" y="32" width="20" height="6" rx="1" fill="#f6c9a4"/></svg>',
+                real_estate: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#fde8ef"/><path d="M22 42 44 24l22 18v24H22z" fill="#e11d48"/><rect x="38" y="48" width="12" height="18" rx="1.5" fill="#fff"/><rect x="28" y="46" width="7" height="7" rx="1" fill="#fecdd3"/><rect x="53" y="46" width="7" height="7" rx="1" fill="#fecdd3"/></svg>',
+                appointments: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#f3e8ff"/><rect x="24" y="26" width="40" height="38" rx="6" fill="#7c3aed"/><rect x="24" y="26" width="40" height="12" rx="6" fill="#5b21b6"/><rect x="24" y="32" width="40" height="6" fill="#5b21b6"/><rect x="32" y="20" width="4" height="10" rx="2" fill="#c4b5fd"/><rect x="52" y="20" width="4" height="10" rx="2" fill="#c4b5fd"/><path d="M34 50h8M34 56h14" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>',
+                personal: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#e0f7f4"/><circle cx="44" cy="32" r="10" fill="#0f766e"/><path d="M24 66c2-12 9-18 20-18s18 6 20 18" fill="#14b8a6"/><rect x="54" y="46" width="12" height="18" rx="3" fill="#0f766e"/><rect x="56" y="49" width="8" height="10" rx="1" fill="#ccfbf1"/></svg>',
+                other: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#f4f4f5"/><circle cx="32" cy="34" r="10" fill="#178a45"/><circle cx="56" cy="34" r="10" fill="#3b6fd8"/><circle cx="32" cy="56" r="10" fill="#e07a2f"/><circle cx="56" cy="56" r="10" fill="#7c3aed"/></svg>',
+            };
+            const ordered = BIZ_ORDER.map(function (id) {
+                return storeTypes.find(function (t) { return t.id === id; });
+            }).filter(Boolean);
+            const shown = ordered.length ? ordered : storeTypes;
+            html += '<div class="biz-grid">' + shown.map(function (t) {
+                const on = setupState && setupState.storeType === t.id;
+                return '<button type="button" class="biz-card' + (on ? ' is-on' : '') + '" data-type="' + esc(t.id) + '">' +
+                    '<span class="biz-mark">' + (BIZ_ICON[t.id] || BIZ_ICON.other) + '</span>' +
+                    '<strong>' + esc(BIZ_NAME[t.id] || t.label) + '</strong></button>';
+            }).join('') + '</div>';
 
             if (setupState) {
                 const st = setupState;
@@ -711,7 +735,7 @@
                             '<input type="time" data-shift="' + i + '" data-field="start" value="' + esc(sh.start) + '">' +
                             (st.shifts.length > 1 ? '<button type="button" class="small-btn" data-remove-shift="' + i + '">Remove</button>' : '') + '</div>';
                     }).join('') +
-                    '<div class="help-text">Each shift runs until the next one starts. Morning routines go in the first shift, end-of-day routines in the last.</div>' +
+                    '<div class="help-text">Each shift runs until the next one starts. Morning routines go in the first shift, end-of-day routines in the last. The weekly roster — who works which day — is in Admin → Shift schedule after this.</div>' +
                     (st.shifts.length < 4 ? '<button type="button" class="small-btn" id="addShift" style="margin-top: 8px;">+ Add a shift</button>' : '') + '</div>';
                 const mods = modulesFor(st.storeType);
                 if (mods.fuelOption) {
@@ -892,48 +916,90 @@
         });
 
         let agentLeadName = 'opsAi';
+        let agentFaceId = 'h1';
 
-        function agentInitial(name) {
-            const t = String(name || 'opsAi').trim();
-            return (t.charAt(0) || 'O').toUpperCase();
+        function portrait(o) {
+            const behind = {
+                bob: '<path d="M17 36c0-14 6-22 15-22s15 8 15 22v12H17z" fill="' + o.hair + '"/>',
+                waves: '<path d="M15 38c0-16 7-24 17-24s17 8 17 24v14H15z" fill="' + o.hair + '"/>',
+                bun: '<circle cx="32" cy="11" r="4.2" fill="' + o.hair + '"/><path d="M18 34c0-12 6-18 14-18s14 6 14 18v8H18z" fill="' + o.hair + '"/>',
+            };
+            const top = {
+                side: '<path d="M20 24c2-9 7-13 13-13 6 0 10 3 12 10-5-3-9-4-13-3-4 1-8 3-12 6z" fill="' + o.hair + '"/>',
+                crop: '<path d="M22 23c2-7 6-10 10-10s8 3 10 10c-3-2-6-3-10-3s-7 1-10 3z" fill="' + o.hair + '"/>',
+                bob: '<path d="M21 22c2-8 6-11 11-11s9 3 11 11c-4-2-8-3-11-3s-7 1-11 3z" fill="' + o.hair + '"/>',
+                waves: '<path d="M20 22c2-8 6-11 12-11s10 3 12 11c-4-2-8-3-12-3s-8 1-12 3z" fill="' + o.hair + '"/>',
+                bun: '<path d="M21 23c2-7 6-10 11-10s9 3 11 10c-3-2-7-3-11-3s-8 1-11 3z" fill="' + o.hair + '"/>',
+                gray: '<path d="M21 24c2-8 6-11 11-11s9 3 11 11c-4-3-8-4-11-4s-7 1-11 4z" fill="' + o.hair + '"/>',
+            };
+            const beard = o.beard
+                ? '<path d="M23 34c1 9 5 13 9 13s8-4 9-13c-2 3-5 4-9 4s-7-1-9-4z" fill="' + o.hair + '"/>'
+                : '';
+            return '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="32" fill="' + o.bg + '"/>' +
+                '<path d="M6 58c7-16 16-20 26-20s19 4 26 20v12H6z" fill="' + o.shirt + '"/>' +
+                (behind[o.style] || '') +
+                '<path d="M27 42h10v9c0 2-2 3-5 3s-5-1-5-3z" fill="' + o.skin + '"/>' +
+                '<ellipse cx="32" cy="29" rx="11" ry="13.5" fill="' + o.skin + '"/>' +
+                (top[o.style] || top.side) +
+                '<path d="M24 25.5h5M35 25.5h5" stroke="' + (o.brow || '#3a2a22') + '" stroke-width="1.15" stroke-linecap="round"/>' +
+                '<ellipse cx="26.5" cy="29.5" rx="1.25" ry="1.35" fill="#241c18"/>' +
+                '<ellipse cx="37.5" cy="29.5" rx="1.25" ry="1.35" fill="#241c18"/>' +
+                '<path d="M32 31.5v3.2" stroke="' + (o.nose || '#c4a494') + '" stroke-width="1" stroke-linecap="round"/>' +
+                '<path d="M29 38.5h6" stroke="' + (o.lip || '#a86858') + '" stroke-width="1.25" stroke-linecap="round"/>' +
+                beard + (o.extra || '') + '</svg>';
+        }
+
+        function shapeFace(bg, body) {
+            return '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="32" fill="' + bg + '"/>' +
+                '<ellipse cx="32" cy="34" rx="16" ry="14" fill="' + body + '"/>' +
+                '<circle cx="26" cy="32" r="2" fill="#1f2937"/><circle cx="38" cy="32" r="2" fill="#1f2937"/>' +
+                '<path d="M28 40c1.6 2 6.4 2 8 0" fill="none" stroke="#1f2937" stroke-width="1.4" stroke-linecap="round"/></svg>';
+        }
+
+        const AGENT_FACES = [
+            { id: 'h1', group: 'human', svg: portrait({ bg: '#F4E4C8', skin: '#E7B899', hair: '#4A2C1A', shirt: '#F7F1E8', style: 'bob' }) },
+            { id: 'h2', group: 'human', svg: portrait({ bg: '#E8EEF5', skin: '#E0B08A', hair: '#2C2118', shirt: '#1E3A5F', style: 'side', beard: true, lip: '#2C2118' }) },
+            { id: 'h3', group: 'human', svg: portrait({ bg: '#F3E6D8', skin: '#F0C7A8', hair: '#1F1A17', shirt: '#F8FAFC', style: 'bob', extra: '<circle cx="26.5" cy="29.5" r="3.1" fill="none" stroke="#334155" stroke-width="1"/><circle cx="37.5" cy="29.5" r="3.1" fill="none" stroke="#334155" stroke-width="1"/><path d="M29.5 29.5h5" stroke="#334155" stroke-width="1"/>' }) },
+            { id: 'h4', group: 'human', svg: portrait({ bg: '#E7EFE8', skin: '#8D552B', hair: '#1A120E', shirt: '#374151', style: 'crop', brow: '#1A120E', nose: '#A47148', lip: '#6B3E2A' }) },
+            { id: 'h5', group: 'human', svg: portrait({ bg: '#EEEAE6', skin: '#E4C2A4', hair: '#9CA3AF', shirt: '#64748B', style: 'gray', beard: true, brow: '#6B7280', lip: '#9CA3AF' }) },
+            { id: 'h6', group: 'human', svg: portrait({ bg: '#F6E7DC', skin: '#E8B48A', hair: '#6B2E1A', shirt: '#6B705C', style: 'waves' }) },
+            { id: 'h7', group: 'human', svg: portrait({ bg: '#E4EAF3', skin: '#C68642', hair: '#2B1810', shirt: '#1D4E89', style: 'crop', beard: true, brow: '#2B1810', nose: '#A86B3C', lip: '#2B1810' }) },
+            { id: 'h8', group: 'human', svg: portrait({ bg: '#EDE6F2', skin: '#E7C2A4', hair: '#3B0764', shirt: '#5C4B6A', style: 'bun' }) },
+            { id: 'h9', group: 'human', svg: portrait({ bg: '#F3EDE4', skin: '#D4A574', hair: '#3F2E22', shirt: '#44403C', style: 'crop', extra: '<circle cx="26.5" cy="29.5" r="3" fill="none" stroke="#44403C" stroke-width="1"/><circle cx="37.5" cy="29.5" r="3" fill="none" stroke="#44403C" stroke-width="1"/><path d="M29.4 29.5h5.2" stroke="#44403C" stroke-width="1"/>', nose: '#C4956A', lip: '#8D5A3C' }) },
+            { id: 'h10', group: 'human', svg: portrait({ bg: '#E6F0EA', skin: '#6B3A2A', hair: '#1C1410', shirt: '#334155', style: 'bob', brow: '#1C1410', nose: '#8A5340', lip: '#5C2E22' }) },
+            { id: 'ai', group: 'shape', svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="32" fill="#D7F5E3"/><circle cx="32" cy="34" r="16" fill="#F4FFF8" stroke="#178A45" stroke-width="1.6"/><rect x="20" y="30" width="24" height="8" rx="4" fill="#0F3D2E"/><circle cx="26" cy="34" r="1.8" fill="#5EEAD4"/><circle cx="38" cy="34" r="1.8" fill="#5EEAD4"/><path d="M26 42c2 2 10 2 12 0" fill="none" stroke="#178A45" stroke-width="1.4" stroke-linecap="round"/><circle cx="46" cy="18" r="3" fill="#F6C445"/></svg>' },
+            { id: 's1', group: 'shape', svg: shapeFace('#FEF3C7', '#FDE68A') },
+            { id: 's2', group: 'shape', svg: shapeFace('#DCFCE7', '#86EFAC') },
+            { id: 's3', group: 'shape', svg: shapeFace('#E0E7FF', '#A5B4FC') },
+            { id: 's4', group: 'shape', svg: shapeFace('#FFEDD5', '#FDBA74') },
+            { id: 's5', group: 'shape', svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="32" fill="#ECFCCB"/><rect x="20" y="26" width="24" height="16" rx="3" fill="#65A30D"/><path d="M26 26c0-4 3-6 6-6s6 2 6 6" fill="none" stroke="#3F6212" stroke-width="1.6"/><circle cx="28" cy="33" r="1.5" fill="#ECFCCB"/><circle cx="36" cy="33" r="1.5" fill="#ECFCCB"/><path d="M29 38h6" stroke="#ECFCCB" stroke-width="1.3" stroke-linecap="round"/></svg>' },
+        ];
+
+        function faceSvg(id) {
+            const found = AGENT_FACES.find(function (f) { return f.id === id; });
+            return (found || AGENT_FACES[0]).svg;
         }
 
         function syncAgentAvatar() {
-            const input = document.getElementById('agentLeadName');
-            const name = (input && input.value.trim()) || 'opsAi';
-            document.getElementById('agentAvatar').textContent = agentInitial(name);
-            document.querySelectorAll('#agentNameChips button').forEach(function (b) {
-                b.classList.toggle('is-on', b.getAttribute('data-name').toLowerCase() === name.toLowerCase());
+            const hero = document.getElementById('agentHero');
+            if (hero) hero.innerHTML = faceSvg(agentFaceId);
+            document.querySelectorAll('#agentPicks .face-btn').forEach(function (b) {
+                b.classList.toggle('is-on', b.getAttribute('data-face') === agentFaceId);
             });
         }
 
-        function suggestedAgentNames() {
-            const fromStore = String(setupStoreName || '').trim().split(/\s+/)[0];
-            const list = ['opsAi', 'Mira', 'Jules'];
-            if (fromStore && fromStore.length >= 2 && !/^(the|store|shop)$/i.test(fromStore)) {
-                list.splice(1, 0, fromStore.slice(0, 32));
-            }
-            return Array.from(new Set(list));
-        }
-
-        function agentJobBlurb() {
-            const kind = setupState && setupState.storeType;
-            if (kind === 'seven_eleven' || kind === 'convenience' || kind === 'gas_station') {
-                return 'Reads daily closes, invoices, and deposits on WhatsApp — you reply OK or FIX.';
-            }
-            if (kind === 'appointments') {
-                return 'Captures day closes and supplier bills on WhatsApp — you confirm before anything saves.';
-            }
-            return 'Your WhatsApp teammate for numbers and invoices — you confirm every save.';
-        }
-
         function showAgentStep() {
-            document.getElementById('agentLeadName').value = agentLeadName || 'opsAi';
-            document.getElementById('agentJobLine').textContent = agentJobBlurb();
-            const chips = document.getElementById('agentNameChips');
-            chips.innerHTML = suggestedAgentNames().map(function (n) {
-                return '<button type="button" data-name="' + n.replace(/"/g, '&quot;') + '">' + n + '</button>';
-            }).join('');
+            document.getElementById('agentLeadName').value = agentLeadName && agentLeadName !== 'opsAi' ? agentLeadName : '';
+            const humans = AGENT_FACES.filter(function (f) { return f.group === 'human'; });
+            const shapes = AGENT_FACES.filter(function (f) { return f.group === 'shape'; });
+            function row(list) {
+                return '<div class="face-row">' + list.map(function (f) {
+                    return '<button type="button" class="face-btn" data-face="' + f.id + '" aria-label="Face ' + f.id + '">' + f.svg + '</button>';
+                }).join('') + '</div>';
+            }
+            document.getElementById('agentPicks').innerHTML =
+                '<div class="face-label">Human</div>' + row(humans) +
+                '<div class="face-label">Shapes</div>' + row(shapes);
             showError('agentError', '');
             syncAgentAvatar();
             showPanel('agentPanel');
@@ -946,6 +1012,7 @@
         }
 
         function finishSetup(added) {
+            if (setupStoreId && window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(setupStoreId);
             if (isSetupMode) {
                 window.location.href = '/tasks?storeId=' + encodeURIComponent(setupStoreId);
                 return;
@@ -958,9 +1025,6 @@
                 whatsapp: true,
                 googleSheets: !!toolsWanted.googleSheets,
                 gmail: !!toolsWanted.gmail,
-                slack: !!toolsWanted.slack,
-                email: !!toolsWanted.email,
-                books: !!toolsWanted.books,
             };
             await setupApi('POST', { action: 'set_channels', tools: tools });
         }
@@ -1033,11 +1097,10 @@
             }
         });
 
-        document.getElementById('agentLeadName').addEventListener('input', syncAgentAvatar);
-        document.getElementById('agentNameChips').addEventListener('click', function (e) {
-            const btn = e.target.closest('[data-name]');
+        document.getElementById('agentPicks').addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-face]');
             if (!btn) return;
-            document.getElementById('agentLeadName').value = btn.getAttribute('data-name');
+            agentFaceId = btn.getAttribute('data-face');
             syncAgentAvatar();
         });
         document.getElementById('agentBackBtn').addEventListener('click', function () {
@@ -1304,33 +1367,28 @@
 
         function showSuccessPanel(storeId, storeName, tasksAdded) {
             showPanel('successPanel');
-            if (typeof tasksAdded === 'number') {
-                const hint = document.getElementById('tasksHint');
-                hint.style.display = '';
-                hint.textContent = tasksAdded > 0
-                    ? tasksAdded + ' reminders are scheduled. They come to your team on WhatsApp at the times you chose. Owners and managers can edit any of them on Tasks & alerts → Business admin.'
-                    : 'Hours and shifts are saved. Add reminders on Tasks & alerts → Business admin when you are ready.';
-            }
-            document.getElementById('successStoreId').textContent = storeId;
-            // The dashboard opens on the business that was just added.
-            sessionStorage.setItem('selectStoreId', storeId);
-            if (isAddMode) {
-                document.querySelector('#successPanel h1').textContent = 'Business added';
-                document.querySelector('#successPanel .auth-header p').innerHTML =
-                    'Business <span class="store-badge">' + storeId + '</span> is ready. Keep messaging opsAi from the same WhatsApp number and include the business name, for example: <strong>' +
-                    (storeName || 'Business').replace(/[<>&"]/g, '') + ' cash 100 card 200 gas 500</strong>.';
-                document.querySelector('#successPanel .steps-list').style.display = 'none';
-                return;
-            }
-            document.getElementById('groupNameHint').textContent = storeName || 'Your business';
-            const agentHint = document.getElementById('agentReadyHint');
-            if (agentHint) {
-                agentHint.textContent = agentLeadName
-                    ? agentLeadName + ' is ready on WhatsApp.'
-                    : '';
-            }
-            document.getElementById('opsNumberDisplay').textContent =
-                opsDisplayNumber || 'Add the opsAi number from your welcome email or dashboard';
+            if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);
+            else sessionStorage.setItem('selectStoreId', storeId);
+            const who = agentLeadName || 'opsAi';
+            const safeName = storeName || 'Your business';
+            const settings = '/tasks?storeId=' + encodeURIComponent(storeId) + '&view=setup';
+            const roster = settings + '&panel=admin-shifts';
+            const chat = '/crew?storeId=' + encodeURIComponent(storeId);
+            document.getElementById('doneFace').innerHTML = faceSvg(agentFaceId);
+            document.getElementById('doneTitle').textContent = safeName + ' is ready';
+            const example = safeName + ' cash 100 card 200';
+            document.getElementById('doneLead').textContent = who + ' is on this business. Message on WhatsApp and start with the name, like “' + example + '”.';
+            const pills = [];
+            if (typeof tasksAdded === 'number' && tasksAdded > 0) pills.push(tasksAdded + ' reminders on');
+            pills.push(who);
+            if (opsDisplayNumber) pills.push(opsDisplayNumber);
+            document.getElementById('donePills').innerHTML = pills.map(function (p) {
+                return '<span class="done-pill">' + esc(p) + '</span>';
+            }).join('');
+            document.getElementById('doneActions').innerHTML =
+                '<a class="done-card primary" href="' + chat + '"><span class="done-ico" aria-hidden="true">💬</span><span><strong>Open chat</strong><span>Ask ' + esc(who) + ' about this business</span></span></a>' +
+                '<a class="done-card" href="' + settings + '"><span class="done-ico" aria-hidden="true">✓</span><span><strong>Reminders</strong><span>You and a manager can change them anytime</span></span></a>' +
+                '<a class="done-card" href="' + roster + '"><span class="done-ico" aria-hidden="true">▦</span><span><strong>Shift schedule</strong><span>Who works which day this week</span></span></a>';
         }
 
         document.getElementById('onboardingForm').addEventListener('submit', async (e) => {
@@ -1362,7 +1420,8 @@
                 const data = await response.json();
                 if (data.opsWhatsAppDisplayNumber) opsDisplayNumber = data.opsWhatsAppDisplayNumber;
                 if (response.ok && data.success) {
-                    sessionStorage.setItem('selectStoreId', data.storeId);
+                    if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(data.storeId);
+                    else sessionStorage.setItem('selectStoreId', data.storeId);
                     startSetup(data.storeId, storeName);
                 } else {
                     errorEl.textContent = data.error || data.message || 'Setup failed.';
