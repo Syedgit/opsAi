@@ -1,4 +1,4 @@
-import { applyFixToPayload, describeEntryPayload, formatEntriesReply, planUnderstanding, scheduleGroupMessage, scheduleHoursMessage, scheduleSheetMessage } from '../plan';
+import { applyFixToPayload, describeEntryPayload, formatEntriesReply, planUnderstanding, saleLinesFromFields, scheduleGroupMessage, scheduleHoursMessage, scheduleSheetMessage } from '../plan';
 import { buildDefaultProfile } from '../profile';
 import type { DailyCloseReport, Understanding } from '../schema';
 
@@ -98,6 +98,14 @@ describe('planUnderstanding: daily close', () => {
     expect(rockaway.lines).toContain('Credit: $334');
     expect(rockaway.lines).toContain('Store credit: $334');
     expect(rockaway.lines).not.toContain('Gas cash');
+    const plain = saleLinesFromFields({ cash: 106, card: 334, gallons: 1451, perGallon: 0.16 });
+    expect(plain).toContain('Gallons: 1,451');
+    expect(plain).toContain('Commission: $232.16');
+    expect(plain).toContain('Credit: $334');
+    expect(plain).toContain('Cash: $106');
+    expect(plain).toContain('Store cash: $106');
+    expect(plain).toContain('Store credit: $334');
+    expect(plain.join('\n')).not.toMatch(/Total:/);
     expect(rockaway.lines).toContain('Paid out: Lays $142');
     expect(rockaway.lines).toContain('Deposit: $1,653');
   });

@@ -28,7 +28,7 @@ import {
   isAgentEnabled,
   type WaAgentPath,
 } from './agents/crew';
-import { invoicePayload } from './understanding/plan';
+import { invoicePayload, saleLinesFromFields } from './understanding/plan';
 import type { Invoice } from './understanding/schema';
 
 function logWaPath(fields: {
@@ -68,8 +68,11 @@ function formatExtractionSummary(type: ClassificationType, fields: Record<string
       return '📦 Order detected\n\nReply OK to confirm, FIX to correct, or CANCEL to reject.';
     case ClassificationType.INVOICE_EXPENSE:
       return `🧾 Invoice/Expense\nVendor: ${fields.vendor || 'N/A'}\nAmount: $${fields.amount || 0}\n\nReply OK to confirm, FIX to correct, or CANCEL to reject.`;
-    case ClassificationType.STORE_SALES:
-      return `💰 Store Sales\nCash: $${fields.cash || 0}\nCard: $${fields.card || 0}\nTotal: $${fields.total_inside || 0}\n\nReply OK to confirm, FIX to correct, or CANCEL to reject.`;
+    case ClassificationType.STORE_SALES: {
+      const lines = saleLinesFromFields(fields);
+      const body = lines.length > 0 ? lines.join('\n') : 'No amounts read.';
+      return `💰 Store Sales\n${body}\n\nReply OK to confirm, FIX to correct, or CANCEL to reject.`;
+    }
     case ClassificationType.FUEL_SALES:
       return `⛽ Fuel Sales\nGallons: ${fields.gallons || 0}\nSales: $${fields.fuel_sales || 0}\n\nReply OK to confirm, FIX to correct, or CANCEL to reject.`;
     case ClassificationType.PAID_OUT:

@@ -7,6 +7,7 @@ import { planBoardPayload } from '../../lib/billing/plans';
 import { syncAgentsBooksFromAiChat } from '../../lib/agents/crew';
 import { answerAiChatQuestion } from '../../lib/aiChatAsk';
 import { answerChatPhoto, isPhotoSaveReply, photoSaveDecision, webChatPhone } from '../../lib/understanding/chatPhoto';
+import { answerChatClose, looksLikeTypedClose } from '../../lib/understanding/chatClose';
 import { cancelLatestReport, confirmLatestReport, correctLatestReport } from '../../lib/whatsappCommands';
 import { AGENT_DISPLAY, resolveAgentPack } from '../../lib/agents/crew';
 import { parseLastAsk } from '../../lib/agents/lastAsk';
@@ -139,6 +140,26 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         context: isPhotoSaveReply(result.message) ? JSON.stringify({ needs_confirmation: true }) : null,
       });
       return;
+    }
+    if (!parsed.data.image && looksLikeTypedClose(question)) {
+      const filed = await answerChatClose(prisma, {
+        userId: access.user.userId,
+        storeId,
+        text: question,
+      });
+      if (filed.handled) {
+        res.status(200).json({
+          success: true,
+          enrolled: booksEnrolled,
+          answer: filed.answer,
+          agentId: 'supervisor',
+          agent: AGENT_DISPLAY.supervisor,
+          toolId: filed.needsConfirmation ? 'close_pending' : 'close_unread',
+          lastAsk: null,
+          context: filed.needsConfirmation ? JSON.stringify({ needs_confirmation: true }) : null,
+        });
+        return;
+      }
     }
     if (parsed.data.image) {
       const read = await answerChatPhoto(prisma, {

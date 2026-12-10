@@ -416,6 +416,30 @@ function saleReceiptLines(report: DailyCloseReport, perGallon: number | null): s
   return lines.filter((line): line is string => Boolean(line));
 }
 
+/** Rules fallback for a plain "cash / card" line. Same labels as the Sales page. */
+export function saleLinesFromFields(fields: Record<string, unknown>): string[] {
+  const num = (value: unknown): number | null => {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
+    return null;
+  };
+  const report: DailyCloseReport = {
+    storeHint: null,
+    reportDate: null,
+    cardSales: num(fields.card),
+    cashSales: num(fields.cash),
+    storeSalesTotal: null,
+    fuelSales: null,
+    fuelGallons: num(fields.gallons),
+    fuelDiscounts: null,
+    payouts: [],
+    reportedDeposit: num(fields.deposit),
+    reportedDayTotal: null,
+    periodClosed: null,
+  };
+  return saleReceiptLines(report, num(fields.perGallon));
+}
+
 /** From typed text, "Gas" is pump cash; the POS fuel total is shown apart, for information. */
 function closeView(text: DailyCloseReport | null | undefined, photo: DailyCloseReport | null | undefined): CloseView {
   return {
