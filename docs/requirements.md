@@ -15,3 +15,5 @@ These are proposed acceptance criteria. Existing code indicates partial support 
 | Channel consistency | lib/aiChatAsk.ts, lib/whatsappCommands.ts | Replay the same question and action in each channel. Match dates, totals, authorization and final status. |
 
 [Proactive insights](insights.md) must preserve drafts, show one source-linked suggestion at most, and leave sending under user control.
+
+Every enabled web agent should let an authorized user open sales, invoices, tasks, expenses, schedules and reports while keeping chat visible. Preserve store module settings, billing entitlements, per-agent history and confirmation behavior. Dashboard, team setup, settings and More use the existing separate tabs.

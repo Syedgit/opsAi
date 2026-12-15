@@ -472,6 +472,42 @@ function createWorkspace({ switchAgent }) {
         );
     }
   }
+  // Only explicit navigation commands bypass the chat model. Questions, edits,
+  // confirmations and attachments continue through the normal agent pipeline.
+  const destinations = new Map([
+    ['sales', 'sales'], ['sale', 'sales'], ['daily sales', 'sales'],
+    ['invoice', 'invoices'], ['invoices', 'invoices'], ['bills', 'invoices'],
+    ['expenses', 'expenses'], ['expense', 'expenses'],
+    ['tasks', 'tasks'], ['task', 'tasks'], ['checklist', 'tasks'],
+    ['schedule', 'schedules'], ['schedules', 'schedules'], ['shifts', 'schedules'],
+    ['report', 'summary'], ['reports', 'summary'], ['summary', 'summary'],
+    ['dashboard', 'dashboard'], ['team', 'team'], ['team & setup', 'team'],
+    ['setup', 'team'], ['more', 'more'], ['settings', 'settings'],
+  ]);
+  function navigate(question, name) {
+    let command = question.trim().toLowerCase().replace(/\s+/g, ' ');
+    const prefix = String(name || '').trim().toLowerCase();
+    if (prefix && command.startsWith(prefix) && /^[, :]/.test(command.slice(prefix.length)))
+      command = command.slice(prefix.length).replace(/^[, :]+/, '');
+    const match = command.match(/^(?:(?:can|could|would) you )?(?:please )?(?:open|show(?: me)?|go to|take me to|pull up|switch to) (?:the |my )?(.+?)(?: screen| tab| page| panel)?(?: please)?[.!?]*$/);
+    if (!match) return null;
+    const key = destinations.get(match[1]);
+    if (!key) return null;
+    if (available.has(key)) {
+      open(key);
+      return 'opened';
+    }
+    const link = nav.querySelector('a[data-destination="' + key + '"]');
+    if (link) {
+      link.click();
+      return 'opened';
+    }
+    if (key === 'settings' && byId('settingsLink')?.target === '_blank') {
+      byId('settingsLink').click();
+      return 'opened';
+    }
+    return 'blocked';
+  }
   function bindThread() {
     tag();
     byId('messages').onclick = (event) => {
@@ -526,11 +562,15 @@ function createWorkspace({ switchAgent }) {
       btn.append(label);
       nav.append(btn);
     }
-    nav.append(
-      external('Dashboard', url('/dashboard')),
-      external('Team & setup', url('/tasks', { view: 'setup' })),
-      external('More', url('/more'))
-    );
+    for (const [key, label, href] of [
+      ['dashboard', 'Dashboard', url('/dashboard')],
+      ['team', 'Team & setup', url('/tasks', { view: 'setup' })],
+      ['more', 'More', url('/more')],
+    ]) {
+      const link = external(label, href);
+      link.dataset.destination = key;
+      nav.append(link);
+    }
     byId('findTool').oninput = (event) => {
       const query = event.target.value.trim().toLowerCase();
       nav.querySelectorAll('button,a').forEach((el) => {
@@ -565,6 +605,7 @@ function createWorkspace({ switchAgent }) {
   });
   return {
     start,
+    navigate,
     findInsight,
     showInsight,
     clearInsight,
@@ -602,7 +643,7 @@ function createWorkspace({ switchAgent }) {
     },
     showShortcuts(el) {
       const group = node('div', null, 'shortcuts');
-      for (const key of ['invoices', 'tasks', 'sales', 'summary']) {
+      for (const key of ['sales', 'invoices', 'tasks', 'expenses', 'schedules', 'summary']) {
         if (!available.has(key)) continue;
         const btn = button('', () => open(key));
         btn.innerHTML = icon(key);
@@ -612,9 +653,24 @@ function createWorkspace({ switchAgent }) {
       el.append(group);
     },
     linkReplies(messages) {
-      if (!available.has('invoices')) return;
       for (const holder of byId('messages').querySelectorAll('[data-invoice-link]')) {
         const message = messages[Number(holder.dataset.invoiceLink)];
+        const links = [
+          ['sales', /\b(?:sales|daily close)\b/i],
+          ['tasks', /\b(?:tasks?|checklist)\b/i],
+          ['expenses', /\bexpenses?\b/i],
+          ['schedules', /\b(?:schedules?|shifts?)\b/i],
+          ['summary', /\b(?:reports?|summary)\b/i],
+        ];
+        const addRelated = () => {
+          for (const [key, pattern] of links) {
+            if (!available.has(key) || !pattern.test(message.text)) continue;
+            const link = button('View ' + tools[key][0].toLowerCase() + ' →', null, 'replyLink');
+            link.dataset.tool = key;
+            holder.append(link);
+          }
+        };
+        if (!available.has('invoices')) { addRelated(); continue; }
         const hits = [];
         // turnContext contains one JSON result per tool. Truncated results
         // cannot identify a record, so fall back to the store's invoice list.
@@ -628,7 +684,7 @@ function createWorkspace({ switchAgent }) {
             /* incomplete context */
           }
         }
-        if (!hits.length && !/\b(invoice|invoices|bill|bills)\b/i.test(message.text)) continue;
+        if (!hits.length && !/\b(invoice|invoices|bill|bills)\b/i.test(message.text)) { addRelated(); continue; }
         const btn = button('View invoices →', null, 'replyLink');
         btn.dataset.tool = 'invoices';
         const bill = hits[0];
@@ -641,6 +697,7 @@ function createWorkspace({ switchAgent }) {
           );
         }
         holder.append(btn);
+        addRelated();
       }
     },
     withContext(history) {

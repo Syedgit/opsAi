@@ -14,7 +14,8 @@ const agents = {
   catalog: [
     { id: 'finance', name: 'Jules', role: 'Finance', enabled: true },
     { id: 'staff', name: 'Sam', role: 'Scheduling', enabled: true },
-    { id: 'close', name: 'Mira', role: 'Close', enabled: false },
+    { id: 'close', name: 'Mira', role: 'Close', enabled: true },
+    { id: 'followup', name: 'Lee', role: 'Follow-up', enabled: false },
   ],
 };
 const fixture = {
@@ -96,6 +97,7 @@ async function test(browser, width) {
         });
       case '/api/stores/ask':
         calls.push(req.postDataJSON());
+        if (calls.at(-1).agentId === 'close') return send({ answer: 'Sales are recorded. One invoice is due and one task is still open.' });
         if (calls.length === 1)
           return send({
             answer: 'One invoice is due today.',
@@ -139,7 +141,7 @@ async function test(browser, width) {
     await p.goto(base + '/crew?storeId=S002', { waitUntil: 'domcontentloaded' });
     await ta.waitFor();
     await p.locator('.open-picks button').first().waitFor();
-    assert.equal(await p.locator('[data-agent="close"]').count(), 0);
+    assert.equal(await p.locator('[data-agent="followup"]').count(), 0);
     await p.getByText('2 pending →').waitFor();
     await p.getByText('$420.00 due today · Orchard Supply', { exact: false }).waitFor();
     assert.equal(calls.length, 0);
@@ -216,6 +218,31 @@ async function test(browser, width) {
     }
     assert(await p.locator('#crewPhotoPending').isVisible());
     await p.click('#crewPhotoPending button');
+    await p.click('#closeTool');
+    await menu();
+    await p.click('#workspaceNav [data-agent=close]');
+    assert.equal(await p.locator('.shortcuts button').count(), 6);
+    const beforeNavigation = calls.length;
+    for (const [command, title] of [
+      ['Mira, open sales', 'Sales'], ['Show me invoices', 'Invoices'], ['Open tasks', 'Tasks'],
+      ['Go to expenses', 'Expenses'], ['Show my schedule', 'Schedule'], ['Open reports', 'Reports'],
+    ]) {
+      await ask(command);
+      await p.locator('#toolTitle').filter({ hasText: title }).waitFor();
+      assert.equal(await p.locator('#topLead').getAttribute('data-agent'), 'close');
+      assert(await ta.isVisible());
+      await p.click('#closeTool');
+    }
+    assert.equal(calls.length, beforeNavigation);
+    await ask('Show me sales, invoices and tasks for today');
+    await p.locator('.replyLink[data-tool=sales]').waitFor();
+    await p.locator('.replyLink[data-tool=invoices]').waitFor();
+    await p.locator('.replyLink[data-tool=tasks]').click();
+    await p.locator('#toolBody').getByText('Cooler check').waitFor();
+    assert.equal(calls.at(-1).agentId, 'close');
+    assert.equal(calls.at(-1).storeId, 'S002');
+    await shot('mira-tasks');
+    await p.click('#closeTool');
     denied = true;
     await tool('invoices');
     await p.getByText(/Access restricted/).waitFor();

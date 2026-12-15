@@ -168,3 +168,5 @@ a { color:var(--teal); }
   .focusAsk { max-width:84px; }
 }
 @media (max-height:580px) { #focusInsight { display:none; } }
+.replyLink + .replyLink { margin-left:6px; }
+.shortcuts { max-width:480px; margin-inline:auto; }

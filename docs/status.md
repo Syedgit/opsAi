@@ -15,3 +15,5 @@
 [Phase 3](phase-3.md) adds a local daily briefing, weekly chart and editable follow-up questions. No deployment.
 
 [Proactive insights](insights.md) are available locally in lead chat. No deployment or WhatsApp delivery change.
+
+Shared agent navigation is available on local dev. See Mira with the Tasks panel on [phone](screenshots/agent-tools/mira-tasks-390.png), [tablet](screenshots/agent-tools/mira-tasks-900.png) and [desktop](screenshots/agent-tools/mira-tasks-1440.png). These screenshots use synthetic records.

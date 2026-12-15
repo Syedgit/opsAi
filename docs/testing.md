@@ -21,3 +21,5 @@ Add automated coverage for signed-out redirect, cookie login, two-store role cha
 The [Phase 3 browser checks](phase-3.md) use synthetic responses. Set SHOTS to a test-only directory to capture the three viewport sizes.
 
 [Insight regression coverage and screenshots](insights.md) include denied, empty and store-switch cases.
+
+The shared agent checks in lib/__tests__/workspaceAgents.test.ts cover all six agent IDs, Standard plan routing and denial for staff. The Chrome smoke test checks explicit navigation without a model call, all six panels under Mira and a synthetic response with invoice, sales and task links at 390, 900 and 1440 pixels. The API answer is mocked. The test does not validate live model accuracy or external deliveries.

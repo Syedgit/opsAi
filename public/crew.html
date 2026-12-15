@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="/app-shell.css?v=15">
     <link rel="stylesheet" href="/app-ui.css?v=6">
     <script src="/app-shell.js?v=22"></script>
-    <script src="/workspace.js?v=4"></script>
+    <script src="/workspace.js?v=5"></script>
     <title>OpsAI · Chat</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -422,7 +422,7 @@
             .composer-wrap { padding-left: 12px; padding-right: 12px; }
         }
     </style>
-    <link rel="stylesheet" href="/workspace.css?v=4">
+    <link rel="stylesheet" href="/workspace.css?v=5">
 </head>
 <body>
     <div id="appSplash" aria-hidden="true"><img src="/icon-192.png" alt=""><span>opsAi</span></div>
@@ -1124,6 +1124,22 @@
         const q = String(question || '').trim();
         const photo = opts && opts.skipPhoto ? null : pendingPhoto;
         if (sending || (!q && !photo)) return;
+        if (!photo && !opts?.label) {
+            const navigation = workspace.navigate(q, lead().name);
+            if (navigation) {
+                if (navigation === 'blocked') {
+                    note('err', 'That screen is unavailable for this business or role.');
+                    return;
+                }
+                const input = document.querySelector('#crewForm textarea');
+                if (input) {
+                    input.value = '';
+                    input.dispatchEvent(new Event('input'));
+                }
+                note('', '');
+                return;
+            }
+        }
         sending = true;
         if (photo) pendingPhoto = null;
         showPending();

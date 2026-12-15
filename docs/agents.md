@@ -8,3 +8,9 @@
 ## Evaluation contract
 
 Run equivalent web and WhatsApp questions on two isolated stores with different totals. Assert selected tools, dates, evidence, exact amounts, clarification when data is missing and no writes from read requests. Include duplicate delivery, stale confirmation, role removal, store switching and provider timeout. Replay tests cover recorded outputs only. Live model accuracy, delivery reliability, spend and latency require separate measurement.
+
+## Shared web tools
+
+The active agent controls the chat identity, history and draft. All enabled web agents use the same role, plan and business-specific tool checks. The web ask handler uses supervisor routing for fallback questions as well as the main shared tool loop. WhatsApp routing is unchanged.
+
+Explicit navigation such as “Mira, open invoices” is handled locally by public/workspace.js. It selects an existing authorized destination without adding a chat turn. Requests with extra details, multiple subjects or an attachment follow the normal chat path. Replies can link to several available panels. These shortcuts use topic words from the reply and do not run actions or automatically filter the panel by the requested period.

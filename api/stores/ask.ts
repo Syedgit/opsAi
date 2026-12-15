@@ -202,7 +202,9 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
     const pack = resolveAgentPack(profileJson, readStoredSetup(store.setupJson)?.storeType ?? null);
     const result = await answerAiChatQuestion(prisma, storeId, store.storeName, question, {
       history,
-      agentFilter,
+      // The selected specialist owns the thread, not a separate set of permissions.
+      // Keep fallback routing consistent with the main web agent loop.
+      agentFilter: 'supervisor',
       booksEnrolled,
       pack,
       channel: 'web',
