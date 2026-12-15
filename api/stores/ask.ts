@@ -8,11 +8,12 @@ import { syncAgentsBooksFromAiChat } from '../../lib/agents/crew';
 import { answerAiChatQuestion } from '../../lib/aiChatAsk';
 import { answerChatPhoto, isPhotoSaveReply, photoSaveDecision, webChatPhone } from '../../lib/understanding/chatPhoto';
 import { answerChatClose, looksLikeTypedClose } from '../../lib/understanding/chatClose';
-import { cancelLatestReport, confirmLatestReport, correctLatestReport } from '../../lib/whatsappCommands';
+import { cancelLatestReport, confirmAllWaitingDrafts, confirmLatestReport, correctLatestReport, isBulkOk } from '../../lib/whatsappCommands';
 import { AGENT_DISPLAY, resolveAgentPack } from '../../lib/agents/crew';
 import { parseLastAsk } from '../../lib/agents/lastAsk';
 import { readStoredSetup } from '../../lib/tasks/storeSetup';
 import { logApp, logAppError, loggedHandler, serializeError } from '../../lib/requestLog';
+import { withStoreHeading } from '../../lib/storeHeading';
 
 const prisma = new PrismaClient();
 
@@ -108,6 +109,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   }
   // Chat agent is on every plan; books look-ups are Pro+ (or opted out).
   const booksEnrolled = isBooksChatAllowed(profileJson, planIncludesBooks);
+  const headed = (text: string) => withStoreHeading(store.storeName, text);
 
   try {
     logApp('ask.data', {
@@ -119,6 +121,23 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       agentFilter,
       booksEnrolled,
     });
+    if (!parsed.data.image && isBulkOk(question)) {
+      const allowed = access.role === 'OWNER' || access.role === 'MANAGER';
+      const result = allowed
+        ? await confirmAllWaitingDrafts(prisma, webChatPhone(access.user.userId), storeId)
+        : { message: 'Only the owner or manager can save every draft. Reply OK to save the latest one.' };
+      res.status(200).json({
+        success: true,
+        enrolled: booksEnrolled,
+        answer: headed(result.message),
+        agentId: 'supervisor',
+        agent: AGENT_DISPLAY.supervisor,
+        toolId: 'confirm_all',
+        lastAsk: null,
+        context: null,
+      });
+      return;
+    }
     const lastReply = [...history].reverse().find((turn) => turn.role === 'assistant')?.text || '';
     const decision = !parsed.data.image && isPhotoSaveReply(lastReply) ? photoSaveDecision(question) : null;
     if (decision) {
@@ -132,7 +151,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       res.status(200).json({
         success: true,
         enrolled: booksEnrolled,
-        answer: result.message,
+        answer: headed(result.message),
         agentId: 'supervisor',
         agent: AGENT_DISPLAY.supervisor,
         toolId: decision === 'confirm' ? 'confirm_photo' : decision === 'cancel' ? 'cancel_photo' : 'fix_photo',
@@ -151,7 +170,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         res.status(200).json({
           success: true,
           enrolled: booksEnrolled,
-          answer: filed.answer,
+          answer: headed(filed.answer),
           agentId: 'supervisor',
           agent: AGENT_DISPLAY.supervisor,
           toolId: filed.needsConfirmation ? 'close_pending' : 'close_unread',
@@ -171,7 +190,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       res.status(200).json({
         success: true,
         enrolled: booksEnrolled,
-        answer: read.answer,
+        answer: headed(read.answer),
         agentId: 'supervisor',
         agent: AGENT_DISPLAY.supervisor,
         toolId: read.needsConfirmation ? 'photo_pending' : 'record_product_label',
@@ -191,11 +210,12 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       actor: { userId: access.user.userId, role: access.role, via: 'web' },
     });
     // Soft-fail: always return a usable reply on web — never a dead-end 400 for routing.
-    const answer =
+    const answer = headed(
       result.answer ||
-      (booksEnrolled
-        ? 'What do you want to know — standing/DMR, open invoices, who was paid last, or invoice counts?'
-        : 'I can help with today’s ops. Books look-ups (sales, invoices) need Pro or Premium.');
+        (booksEnrolled
+          ? 'What do you want to know — standing/DMR, open invoices, who was paid last, or invoice counts?'
+          : 'I can help with today’s ops. Books look-ups (sales, invoices) need Pro or Premium.')
+    );
     if (result.skipped && !result.answer) {
       logApp('ask.soft_clarify', { storeId, agentFilter, toolId: result.toolId || null });
     }

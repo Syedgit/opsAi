@@ -287,7 +287,8 @@ export type WaAgentPath =
   | 'ai_limit'
   | 'fallback_rules'
   | 'photo_unread'
-  | 'ai_off';
+  | 'ai_off'
+  | 'order_chat';
 
 /** Tag WhatsApp paths with the crew agent that owns the work (supervisor = routing only). */
 export function agentForWhatsAppPath(
@@ -299,6 +300,8 @@ export function agentForWhatsAppPath(
       return 'books';
     case 'task_evidence':
       return 'staff';
+    case 'order_chat':
+      return 'finance';
     case 'rules':
     case 'ai':
     case 'fallback_rules':

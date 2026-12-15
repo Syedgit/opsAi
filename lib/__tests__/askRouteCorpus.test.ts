@@ -8,6 +8,7 @@ import {
   isConfidentAskPlan,
   isConfidentBooksRoute,
   parseStandingDayHint,
+  namedMonthRange,
   planFromKeywords,
   routeFromKeywords,
   runSupervisor,
@@ -131,6 +132,15 @@ describe('owner ask route corpus', () => {
     expect(demoted.toolId).toBe('ops_today');
   });
 
+  it('whatsapp still answers a sale question that names a store code', () => {
+    const demoted = demoteNotAiChatForAskChannel(
+      { agentId: 'books', toolId: 'not_ai_chat', clarity: 'not_ai_chat', slots: {}, ask: null },
+      'What was sale in November for test 002 store',
+      'whatsapp'
+    );
+    expect(demoted.toolId).toBe('ops_today');
+  });
+
   it('whatsapp keeps not_ai_chat for amount capture', () => {
     const kept = demoteNotAiChatForAskChannel(
       { agentId: 'books', toolId: 'not_ai_chat', clarity: 'not_ai_chat', slots: {}, ask: null },
@@ -142,6 +152,19 @@ describe('owner ask route corpus', () => {
 });
 
 describe('standing day asks', () => {
+  it('answers a named month instead of asking the owner to pick a window', () => {
+    const now = new Date('2026-12-09T22:00:00-05:00');
+    expect(namedMonthRange('sale in November', now)).toEqual({ from: '2026-11-01', to: '2026-11-30' });
+    expect(namedMonthRange('expenses in December', now)).toEqual({ from: '2026-12-01', to: '2026-12-09' });
+    const november = planFromKeywords('What was sale in November for test 002 store');
+    expect(november.clarity).toBe('ok');
+    expect(november.steps[0].toolId).toBe('standing_report');
+    expect(november.steps[0].slots?.period).toBe('custom');
+    const december = planFromKeywords('What are expenses in month of December');
+    expect(december.steps[0].toolId).toBe('standing_report');
+    expect(december.steps[0].slots?.from).toMatch(/^\d{4}-12-01$/);
+  });
+
   it('parses yesterday and slash dates', () => {
     expect(parseStandingDayHint('sale yesterday', '2026-11-22')).toBe('2026-11-21');
     expect(parseStandingDayHint('sales for 11/21', '2026-11-22')).toBe('2026-11-21');

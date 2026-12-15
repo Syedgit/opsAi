@@ -87,24 +87,27 @@ describe('store setup form', () => {
 describe('placing the starter tasks around the shifts', () => {
   it('puts a morning routine in the first shift and an evening routine in the second', () => {
     const setup = StoreSetupSchema.parse({ ...open24(), shifts: [{ name: 'Early', start: '05:00' }, { name: 'Late', start: '13:00' }, { name: 'Night', start: '21:00' }] });
-    const hands = pick(setup, 'fs14-handwashing').template; // 11:30 on a 6am morning: 5.5 hours in
-    expect(hands.startTime).toBe('10:30');
+    const hands = pick(setup, 'fs14-handwashing').template; // first shift 5:00–1:00, middle is 9:00
+    expect(hands.startTime).toBe('09:00');
+    expect(hands.endTime).toBeNull();
     expect(hands.shift).toBe('Early');
-    const restock = pick(setup, 'own-restock').template; // 3pm on a 2pm second shift: 1 hour in
-    expect(restock.startTime).toBe('14:00');
+    const restock = pick(setup, 'own-restock').template; // second shift 1:00–9:00, middle is 5:00pm
+    expect(restock.startTime).toBe('17:00');
     expect(restock.shift).toBe('Late');
   });
 
   it('puts night routines in the last shift, past midnight when the shift runs that long', () => {
     const toilets = pick(open24(), 'ic-restrooms').template;
-    expect(toilets.startTime).toBe('01:00');
+    expect(toilets.startTime).toBe('02:00');
     expect(toilets.shift).toBe('Night');
-    expect(pick(open24(), 'v2-vault-racks').template.startTime).toBe('22:00');
+    expect(pick(open24(), 'v2-vault-racks').template.startTime).toBe('02:00');
   });
 
-  it('keeps the time of a shift-less routine for a store open all day', () => {
+  it('keeps a weekly routine on its own clock, and reminds an every-shift check at each middle', () => {
     expect(pick(open24(), 'boh3-work-orders').template.startTime).toBe('10:15');
-    expect(pick(open24(), 'fs5-cold-holding').template).toMatchObject({ startTime: '07:00', endTime: '23:00', repeatEveryMinutes: 240 });
+    const cold = pick(open24(), 'fs5-cold-holding');
+    expect(cold.template).toMatchObject({ startTime: '10:00', endTime: null, repeatEveryMinutes: null, shift: 'Every shift' });
+    expect(cold.scheduleText).toBe('10:00am, 6:00pm, 2:00am, middle of each shift');
   });
 
   it('uses the one shift for everything when a store has only one', () => {

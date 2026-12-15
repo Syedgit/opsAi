@@ -237,6 +237,8 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('"kind":"order"');
     expect(prompt).toContain('handwritten store-sales notebook');
     expect(prompt).toContain('GAS = fuelGallons');
+    expect(prompt).toContain('TRANSACTION VOIDED');
+    expect(prompt).toContain('stay daily_close');
     expect(prompt).toContain('that page is the document');
     expect(prompt).toContain('footer totals only');
     expect(prompt).toContain('do not list those product lines as an order');

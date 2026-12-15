@@ -261,7 +261,7 @@ const DEFS: AgentToolDef[] = [
     function: {
       name: 'record_product_label',
       description:
-        'Save a product date label. Enjoy by, use by, expire by, best by, and sell by all count; the Prepared time does not. The flavor name is the product: the same name updates that date, and a new name is added with a reminder 4 hours before it expires. Works for any product, known or not.',
+        'Save a product date label. Enjoy by, use by, expire by, best by, and sell by all count; the Prepared time does not. The flavor name is the product: the same name updates that date, and a new name is added. The reminder is 9:00pm the night before, so the date can be updated. Works for any product, known or not.',
       parameters: {
         type: 'object',
         properties: {

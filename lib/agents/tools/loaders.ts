@@ -579,7 +579,7 @@ async function loadOpsTodayFacts(
       where: { storeId, status: 'PENDING' },
       select: { type: true, payloadJson: true },
       orderBy: { createdAt: 'desc' },
-      take: 8,
+      take: 24,
     }),
     prisma.pendingActions.count({ where: { storeId, status: 'PENDING' } }),
     prisma.pendingActions.findMany({
@@ -589,7 +589,8 @@ async function loadOpsTodayFacts(
       take: 100,
     }),
   ]);
-  const waitingForOk = waitingRows.map((row) => attentionLine(row));
+  const waitingForOk = waitingRows.map((row, index) => `${index + 1}. ${attentionLine(row)}`);
+  const waitingForOkMore = Math.max(0, waitingCount - waitingForOk.length);
   const flaggedRows = recentConfirmed
     .map((row) => ({ row, review: entryReview(row.payloadJson, row.confidence) }))
     .filter((item) => item.review.hasIssues);
@@ -642,7 +643,7 @@ async function loadOpsTodayFacts(
   if (waitingCount > 0) {
     lines.push(`Waiting for OK (${waitingCount}):`);
     for (const line of waitingForOk) lines.push(`• ${line}`);
-    if (waitingCount > waitingForOk.length) lines.push(`• and ${waitingCount - waitingForOk.length} more`);
+    if (waitingForOkMore > 0) lines.push(`• and ${waitingForOkMore} more`);
   } else {
     lines.push('Nothing is waiting for OK.');
   }
@@ -672,6 +673,7 @@ async function loadOpsTodayFacts(
       retailDates,
       waitingForOkCount: waitingCount,
       waitingForOk,
+      waitingForOkMore,
       flaggedCount: flaggedRows.length,
       flagged,
     },

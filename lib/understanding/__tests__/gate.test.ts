@@ -60,6 +60,14 @@ describe('decideAiUse: what never reaches the AI', () => {
     expect(whereSavedReply({ storeName: 'Rockaway', sheetConnected: false })).toContain('No Google Sheet');
   });
 
+  it('accepts ignore after a dispenser misread', () => {
+    expect(text('Ignore that dispenser red')).toEqual({
+      useAi: false,
+      reply: "Got it. I won't file that as an equipment problem.",
+      classification: 'CHATTER',
+    });
+  });
+
   it.each(['running late today, see you soon', 'can you call me when you get a chance', 'who is working tomorrow'])(
     'says there is nothing to save for "%s"',
     (t) => {

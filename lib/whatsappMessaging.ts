@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { withStoreHeading } from './storeHeading';
 import axios from 'axios';
 import { getWhatsAppStoreRoutingMode } from './whatsappStoreResolution';
 import { logApp, logAppError, maskPhone, serializeError } from './requestLog';
@@ -83,6 +84,18 @@ async function postPayload(
   }
 }
 
+async function headedForStore(prisma: PrismaClient, storeId: string | undefined, message: string): Promise<string> {
+  const id = storeId?.trim();
+  if (!id) return message;
+  try {
+    const store = await prisma.storeConfig.findUnique({ where: { storeId: id }, select: { storeName: true } });
+    if (!store?.storeName) return message;
+    return withStoreHeading(store.storeName, message);
+  } catch {
+    return message;
+  }
+}
+
 async function postText(
   prisma: PrismaClient,
   target: { to: string; group: boolean },
@@ -100,7 +113,8 @@ export async function sendWhatsAppButtons(
   buttons: Array<{ id: string; title: string }>,
   storeId?: string
 ): Promise<SendResult> {
-  if (message.length > 1024) {
+  const body = await headedForStore(prisma, storeId, message);
+  if (body.length > 1024) {
     return { ok: await sendWhatsAppMessage(prisma, to, message, storeId), windowClosed: false };
   }
   return postPayload(
@@ -110,7 +124,7 @@ export async function sendWhatsAppButtons(
       type: 'interactive',
       interactive: {
         type: 'button',
-        body: { text: message },
+        body: { text: body },
         action: { buttons: buttons.slice(0, 3).map((b) => ({ type: 'reply', reply: { id: b.id, title: b.title.slice(0, 20) } })) },
       },
     },
@@ -168,7 +182,8 @@ export async function sendWhatsAppMessage(
   message: string,
   storeId?: string
 ): Promise<boolean> {
-  return postText(prisma, { to, group: false }, message, storeId);
+  const body = await headedForStore(prisma, storeId, message);
+  return postText(prisma, { to, group: false }, body, storeId);
 }
 
 /** Meta rejects template values with newlines, tabs, more than four spaces in a row, or very long text. */
@@ -193,7 +208,8 @@ export async function sendWhatsAppTextOrTemplate(
   storeId: string | undefined,
   fallback?: TemplateFallback
 ): Promise<boolean> {
-  const direct = await postPayload(prisma, { to, group: false }, { type: 'text', text: { body: message } }, storeId);
+  const body = await headedForStore(prisma, storeId, message);
+  const direct = await postPayload(prisma, { to, group: false }, { type: 'text', text: { body } }, storeId);
   if (direct.ok || !direct.windowClosed || !fallback) return direct.ok;
   const params = fallback.params.map((p) => templateParam(p));
   const nudge = await sendWhatsAppTemplate(prisma, to, fallback.name, params, storeId);
@@ -205,7 +221,7 @@ export async function sendWhatsAppTextOrTemplate(
           phoneE164: to,
           storeId: storeId ?? null,
           messageType: HELD_TYPE,
-          messageText: message,
+          messageText: body,
           processed: false,
         },
       });

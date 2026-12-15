@@ -467,6 +467,21 @@ export function matchStore(hint: string | null | undefined, profiles: StoreProfi
   return { profile: ambiguous ? null : best.profile, score: best.score, ambiguous };
 }
 
+/** "save it to Rockaway" — the store the sender named on purpose, ahead of other names in the text. */
+export function explicitStoreName(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const directed = text.match(
+    /\b(?:save|put|file|move)\s+(?:it|this|that|the order|order)\s+(?:under|to|on)\s+([^\n]+)/i
+  );
+  if (!directed) return null;
+  const name = directed[1]
+    .replace(/\s+(?:and\s+)?(?:the\s+)?vendor\b[\s\S]*$/i, '')
+    .replace(/[?.!,]+$/g, '')
+    .replace(/\b(please|thanks|thank you)\b/gi, '')
+    .trim();
+  return name || null;
+}
+
 /** Caption / typed text: "Denville" under a photo wins over an unmatched name on the POS screen. */
 export function matchStoreFromText(text: string | null | undefined, profiles: StoreProfile[]): StoreMatch {
   if (!text?.trim() || profiles.length === 0) {

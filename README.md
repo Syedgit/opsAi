@@ -33,7 +33,7 @@ flowchart TD
   E --> F[Message from registered phone]
   F --> G[Group connected]
   G --> H[Daily reports: send numbers, reply OK]
-  G --> I[Reminders post in the group]
+  G --> I[Reminders go to staff. Morning list goes to the manager]
   H --> J[Dashboard: sales, invoices, pending]
   I --> K[Tasks and alerts page]
 ```
@@ -63,7 +63,7 @@ They pick **7-Eleven**, **gas station**, **convenience**, or **other**. Hours, 1
 
 They can paste a typical WhatsApp close (text) so this store is read the same way next time. Owners and managers edit any of this later on **Tasks & alerts → Store admin**, including adding a custom reminder.
 
-Skip only if they will finish later on Store admin. Nothing is posted to WhatsApp until tasks exist **and** the group is connected.
+Skip only if they will finish later on Store admin. Reminders go out once tasks exist and a staff or manager phone is on the business. A group is not required.
 
 ### 4. Connect WhatsApp
 
@@ -99,9 +99,9 @@ Sales, invoices, pending confirms, activity. Store switcher if they own more tha
 
 Change times, add/remove reminders, see open / done / missed. 7-Eleven can import an inspection PDF (only scores and failed standards are stored — no inspector name).
 
-Reminders post to the group when due. Someone answers with a photo or a short code (`2 190F`). Ignored tasks escalate to the owner. Repeating tasks that are still open at the next due time are marked missed.
+Reminders go to staff as a private WhatsApp message when due. Someone answers with a photo or a short code (`2 190F`). The owner and manager get a morning list of what that store finished. Repeating tasks that are still open at the next due time are marked missed.
 
-The scheduler must call `GET /api/cron/tasks` about every 5 minutes with `CRON_SECRET`. Hobby Vercel cannot do that itself.
+`vercel.json` calls `GET /api/cron/tasks` every 5 minutes. Vercel sends `CRON_SECRET` for you. The Hobby plan only runs a cron once a day, so staff reminders need a plan that allows a 5-minute schedule, or an outside scheduler.
 
 ### 8. Roles
 

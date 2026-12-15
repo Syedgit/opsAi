@@ -20,10 +20,10 @@
     <link rel="apple-touch-startup-image" href="/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
-    <link rel="stylesheet" href="/app-shell.css?v=14">
+    <link rel="stylesheet" href="/app-shell.css?v=15">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=19"></script>
-    <title>opsAi Dashboard</title>
+    <script src="/app-shell.js?v=21"></script>
+    <title>OpsAI</title>
     <style>
         * {
             margin: 0;
@@ -107,9 +107,47 @@
             border: 1px solid #e4ddd2;
         }
         .day-brief-actions a.primary {
-            background: #1c1917;
-            color: #f4f1ea;
-            border-color: #1c1917;
+            background: #07111f;
+            color: #f8fafc;
+            border-color: #07111f;
+        }
+        .own-head { margin-bottom: 16px; }
+        .own-date { margin: 0 0 4px; color: #0f6e56; font-size: 13px; font-weight: 700; letter-spacing: 0.02em; }
+        .own-kpis {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .own-kpi, .own-card {
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 16px;
+        }
+        .own-kpi { padding: 14px 16px; min-height: 96px; }
+        .own-kpi span { display: block; color: var(--text-light); font-size: 13px; font-weight: 650; }
+        .own-kpi strong { display: block; margin-top: 6px; font-size: 26px; letter-spacing: -0.03em; }
+        .own-kpi em { display: block; margin-top: 4px; font-style: normal; color: #0f6e56; font-size: 12px; font-weight: 650; }
+        .own-kpi.missing strong { font-size: 18px; color: #92400e; }
+        .own-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; margin-bottom: 14px; }
+        .own-card { padding: 16px; }
+        .own-card h2 { margin: 0 0 4px; font-size: 16px; }
+        .own-card .own-note { margin: 0 0 12px; color: var(--text-light); font-size: 13px; }
+        .own-chart { width: 100%; height: 160px; display: block; }
+        .own-chart text { fill: #64748b; font-size: 11px; }
+        .own-list { list-style: none; margin: 0; padding: 0; }
+        .own-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 14px; }
+        .own-list a { color: inherit; font-weight: 650; }
+        .own-ask { display: flex; gap: 8px; margin: 14px 0; }
+        .own-ask input { flex: 1; border: 1px solid var(--border); border-radius: 999px; padding: 12px 16px; background: #fff; }
+        .own-ask button { border: 0; border-radius: 999px; padding: 0 16px; background: #059669; color: #fff; font-weight: 700; cursor: pointer; }
+        .own-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .own-settings a { display: block; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; text-decoration: none; color: inherit; }
+        .own-settings strong { display: block; margin-bottom: 4px; }
+        .own-settings span { color: var(--text-light); font-size: 13px; }
+        .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+        @media (max-width: 900px) {
+            .own-kpis, .own-grid, .own-settings { grid-template-columns: 1fr; }
         }
         input, select, textarea, button { font-size: 16px; font-family: inherit; }
         
@@ -1252,52 +1290,53 @@
     <!-- Sidebar -->
     <aside class="sidebar">
         <div class="sidebar-header">
-            <a href="/" class="brand-logo" aria-label="Operation Intelligence">
-                <img src="/logo.jpg" alt="Operation Intelligence">
+            <a href="/dashboard" class="brand-logo" aria-label="OpsAI">
+                <img src="/logo.jpg" alt="OpsAI">
             </a>
             <button type="button" class="sidebar-close" id="sidebarClose" aria-label="Close menu">×</button>
         </div>
         
         <nav class="sidebar-menu">
             <a href="#" class="menu-item active" data-page="dashboard">
-                <span class="menu-item-icon">📈</span>
+                <span class="menu-item-icon">▦</span>
                 <span>Overview</span>
             </a>
+            <a href="/crew" class="menu-item" id="crewMenuItem">
+                <span class="menu-item-icon">✦</span>
+                <span>AI Assistant</span>
+            </a>
             <a href="#" class="menu-item" data-page="sales" data-mod="money">
-                    <span class="menu-item-icon">💰</span>
-                <span>Sales</span>
-                </a>
+                <span class="menu-item-icon">↗</span>
+                <span>Sales &amp; Revenue</span>
+            </a>
             <a href="#" class="menu-item" data-page="invoices" data-mod="money">
-                    <span class="menu-item-icon">🧾</span>
-                    <span>Invoices</span>
-                </a>
-            <a href="#" class="menu-item" data-page="paidouts" data-mod="money" data-retired="1" hidden>
-                    <span class="menu-item-icon">💵</span>
-                <span>Paid outs</span>
+                <span class="menu-item-icon">$</span>
+                <span>Finances</span>
+            </a>
+            <a href="/tasks" class="menu-item" id="opsMenuItem">
+                <span class="menu-item-icon">☰</span>
+                <span>Operations</span>
+            </a>
+            <a href="/tasks?view=setup" class="menu-item" id="tasksMenuItem">
+                <span class="menu-item-icon">☺</span>
+                <span>Team &amp; Scheduling</span>
             </a>
             <a href="#" class="menu-item" data-page="summary" data-mod="money">
-                <span class="menu-item-icon">📊</span>
-                <span>Reports</span>
-                </a>
+                <span class="menu-item-icon">▣</span>
+                <span>Reports &amp; Analytics</span>
+            </a>
             <a href="#" class="menu-item" data-page="inbox">
-                <span class="menu-item-icon">📥</span>
+                <span class="menu-item-icon">↓</span>
                 <span>Inbox</span>
             </a>
-                <a href="/tasks?view=setup" class="menu-item" id="tasksMenuItem">
-                    <span class="menu-item-icon">✅</span>
-                <span>Admin</span>
+            <a href="#" class="menu-item" data-page="settings">
+                <span class="menu-item-icon">⚙</span>
+                <span>Settings</span>
             </a>
-            <a href="/crew" class="menu-item" id="crewMenuItem">
-                <span class="menu-item-icon">💬</span>
-                <span>Chat</span>
+            <a href="#" class="menu-item" data-page="paidouts" data-mod="money" data-retired="1" hidden>
+                <span class="menu-item-icon">$</span>
+                <span>Paid outs</span>
             </a>
-            
-            <div class="menu-section">
-                <a href="#" class="menu-item" data-page="settings">
-                    <span class="menu-item-icon">⚙️</span>
-                    <span>Admin</span>
-                </a>
-            </div>
         </nav>
         
         <div id="userInfo"></div>
@@ -1369,74 +1408,46 @@
         <div class="content-wrapper">
             <!-- Dashboard Page -->
             <div id="dashboardPage" class="page">
-                <h1 class="page-title">Today</h1>
-                <p class="page-subtitle">What this business needs from you</p>
-                <section class="day-brief" id="dayBrief" aria-live="polite">
-                    <div class="day-brief-kicker">This business</div>
+                <header class="own-head">
+                    <p class="own-date" id="ownDate">Loading the day…</p>
+                    <h1 class="page-title" id="ownGreeting">Overview</h1>
+                    <p class="page-subtitle">Recorded numbers for this business. A blank close stays blank. It is not shown as zero.</p>
+                </header>
+                <div class="own-kpis" id="ownKpis" aria-live="polite">
+                    <div class="own-kpi"><span>Yesterday's sales</span><strong>—</strong></div>
+                </div>
+                <div class="own-grid">
+                    <section class="own-card" aria-labelledby="ownChartTitle">
+                        <h2 id="ownChartTitle">Sales performance</h2>
+                        <p class="own-note" id="ownChartNote">Confirmed closes only.</p>
+                        <div id="ownChart"></div>
+                    </section>
+                    <section class="own-card" aria-labelledby="ownAttentionTitle">
+                        <h2 id="ownAttentionTitle">Needs your attention</h2>
+                        <ul class="own-list" id="ownAttention"></ul>
+                    </section>
+                </div>
+                <section class="own-card" id="dayBrief" aria-live="polite">
                     <h2 id="dayBriefTitle">Loading the day…</h2>
-                    <ul id="dayBriefLines"></ul>
+                    <ul class="own-list" id="dayBriefLines"></ul>
+                    <p class="own-note">AI readings this month <strong id="aiReadingsCount">-</strong> · <span id="aiReadingsNote">This business · no cap</span></p>
                     <div class="day-brief-actions">
-                        <a class="primary" id="dayBriefChat" href="/crew">Open chat</a>
+                        <a class="primary" id="dayBriefChat" href="/crew">Open the assistant</a>
                         <a id="dayBriefTasks" href="/tasks">Schedules</a>
                         <a id="dayBriefMoney" href="#" data-brief="invoices">Invoices</a>
                     </div>
                 </section>
-                
-                <div class="stats-grid">
-                    <div class="stat-card" data-mod="money">
-                        <div class="stat-card-header">
-                            <div>
-                                <h3>Today's Sales</h3>
-                                <div class="value" id="todaySales">-</div>
-                                <div class="change" id="todaySalesNote">Confirmed sales today</div>
-                            </div>
-                            <div class="stat-card-icon sales">💰</div>
-                        </div>
-                    </div>
-                    
-                    <div class="stat-card" data-mod="money">
-                        <div class="stat-card-header">
-                            <div>
-                                <h3>Today's Invoices</h3>
-                                <div class="value" id="todayInvoices">-</div>
-                                <div class="change" id="needsReviewNote">Review flags from WhatsApp reads</div>
-                            </div>
-                            <div class="stat-card-icon invoices">🧾</div>
-                        </div>
-                    </div>
-                    
-                    <div class="stat-card" data-mod="orders">
-                        <div class="stat-card-header">
-                            <div>
-                                <h3>Today's Orders</h3>
-                                <div class="value" id="todayOrders">-</div>
-                                <div class="change" id="todayOrdersNote">Confirmed orders today</div>
-                            </div>
-                            <div class="stat-card-icon orders">📦</div>
-                        </div>
-                    </div>
-                    
-                    <div class="stat-card">
-                        <div class="stat-card-header">
-                            <div>
-                                <h3>Pending Actions</h3>
-                                <div class="value" id="pendingCount">-</div>
-                                <div class="change">Requires attention</div>
-                            </div>
-                            <div class="stat-card-icon pending">⚠️</div>
-                        </div>
-                    </div>
-
-                    <div class="stat-card">
-                        <div class="stat-card-header">
-                            <div>
-                                <h3>AI readings this month</h3>
-                                <div class="value" id="aiReadingsCount">-</div>
-                                <div class="change" id="aiReadingsNote">This business · no cap</div>
-                            </div>
-                            <div class="stat-card-icon pending">🔎</div>
-                        </div>
-                    </div>
+                <form class="own-ask" id="ownAsk">
+                    <label class="sr-only" for="ownAskInput">Ask the assistant</label>
+                    <input id="ownAskInput" maxlength="500" placeholder="Ask anything about this business…" autocomplete="off">
+                    <button type="submit">Open</button>
+                </form>
+                <div hidden>
+                    <span id="todaySales"></span>
+                    <span id="todayInvoices"></span>
+                    <span id="todayOrders"></span>
+                    <span id="pendingCount"></span>
+                    <span id="needsReviewNote"></span>
                 </div>
 
                 <div class="whatsapp-setup-card" id="whatsappSetupCard">
@@ -1454,15 +1465,14 @@
                 </div>
                 
                 <div class="nav-tabs">
-                    <button class="nav-tab active" data-tab="sales" data-mod="money">Sales</button>
-                    <button class="nav-tab" data-tab="invoices" data-mod="money">Invoices</button>
+                    <button class="nav-tab" data-tab="schedules" data-mod="schedules">Team schedule</button>
+                    <button class="nav-tab" data-tab="sales" data-mod="money">Sales records</button>
+                    <button class="nav-tab" data-tab="invoices" data-mod="money">Invoice records</button>
                     <button class="nav-tab" data-tab="paidouts" data-mod="money" data-retired="1" hidden>Paid outs</button>
                     <a class="nav-tab" id="tasksLink" href="/tasks?view=setup" style="text-decoration: none; display: inline-block;">Admin</a>
                 </div>
                 
-                <div class="content-area" id="contentArea">
-                    <div class="loading">Select a business to view data...</div>
-                </div>
+                <div class="content-area" id="contentArea"></div>
             </div>
             
             <!-- Detail Pages (hidden by default) -->
@@ -1542,12 +1552,19 @@
             </div>
             
             <div id="settingsPage" class="page" style="display: none;">
-                <h1 class="page-title">Admin</h1>
-                <p class="page-subtitle">Configuration for this business</p>
-                <div class="content-area">
-                    <p>Reminders, people (WhatsApp numbers, staff, a partner owner), and how this business sends reports are on <a href="/tasks">Tasks &amp; alerts → Business admin</a>. You can change the WhatsApp number you entered at signup there.</p>
-                    <p style="margin-top: 16px;">Plan, trial, and AI readings per business are on <a href="/billing">Plan and usage</a>.</p>
-                    <p style="margin-top: 16px;">To add another business or location you own, open Admin and choose <a href="/onboarding?add=1">Add a business</a>. Each one keeps its own ID, name, sales, and reports.</p>
+                <h1 class="page-title">Settings</h1>
+                <p class="page-subtitle">The same setup as before, grouped by what it changes.</p>
+                <div class="own-settings">
+                    <a href="/tasks?view=setup"><strong>Business profile</strong><span>Hours, pages, and how this business is set up.</span></a>
+                    <a href="/tasks?view=setup"><strong>People and permissions</strong><span>WhatsApp numbers, staff, and a partner owner.</span></a>
+                    <a href="/tasks?view=setup"><strong>Vendors</strong><span>Suppliers this business orders from.</span></a>
+                    <a href="/tasks"><strong>Reminders</strong><span>Recurring checks and when they fire.</span></a>
+                    <a id="settingsSchedule" href="/tasks?view=setup"><strong>Shift schedules</strong><span>Who is on, from the schedule already saved.</span></a>
+                    <a href="#" data-page="dashboard"><strong>WhatsApp</strong><span>Direct chat or the business group. The controls stay on Overview.</span></a>
+                    <a href="/tasks?view=setup"><strong>Gmail and Google Sheets</strong><span>Incoming mail and the sheet this business already uses.</span></a>
+                    <a href="/tasks?view=setup&amp;panel=admin-crew"><strong>AI assistant</strong><span>The assistant for this business.</span></a>
+                    <a href="/billing"><strong>Subscription and usage</strong><span>Plan, trial, and AI readings. <span>Plan and usage</span></span></a>
+                    <a href="/onboarding?add=1"><strong>Another business</strong><span>Add a location you own. Each one keeps its own books.</span></a>
                 </div>
             </div>
         </div>
@@ -1581,7 +1598,8 @@
             try {
                 const r = await fetch('/api/auth/me');
                 if (!r.ok) {
-                    window.location.replace('/login?next=/crew');
+                    const back = location.pathname + location.search;
+                    window.location.replace('/login?next=' + encodeURIComponent(back.startsWith('/') ? back : '/dashboard'));
                     return;
                 }
                 const d = await r.json();
@@ -1779,7 +1797,7 @@
             el.innerHTML = '<span>' + html + '</span><button type="button" aria-label="Dismiss" onclick="this.parentElement.classList.remove(\'is-on\'); this.parentElement.innerHTML=\'\';">&times;</button>';
         }
         let currentTab = 'sales';
-        let currentPage = 'summary';
+        let currentPage = 'dashboard';
         if (startPage === 'paidouts') currentPage = 'invoices';
         else if (startPage && document.getElementById(startPage + 'Page')) currentPage = startPage;
         let activityLog = [];
@@ -1817,7 +1835,7 @@
             if (moneyLink) moneyLink.style.display = currentModules.money === false ? 'none' : '';
             const tasksLink = document.getElementById('dayBriefTasks');
             if (tasksLink) tasksLink.style.display = currentModules.schedules === false ? 'none' : '';
-            if (((currentPage === 'fuel' || currentPage === 'prices') && !currentModules.fuel) || (currentPage === 'orders' && !currentModules.orders)) {
+            if ((currentPage === 'fuel' || currentPage === 'prices') && !currentModules.fuel) {
                 currentPage = 'dashboard';
                 document.querySelectorAll('.page').forEach(function (p) { p.style.display = 'none'; });
                 const dash = document.getElementById('dashboardPage');
@@ -1830,7 +1848,6 @@
                 currentTab = 'schedules';
             }
             if ((currentTab === 'fuel' || currentTab === 'prices') && !currentModules.fuel) currentTab = currentModules.money ? 'sales' : 'schedules';
-            if (currentTab === 'orders' && !currentModules.orders) currentTab = currentModules.money ? 'sales' : 'schedules';
             document.querySelectorAll('.nav-tab[data-tab]').forEach(function (t) {
                 t.classList.toggle('active', t.dataset.tab === currentTab);
             });
@@ -1995,7 +2012,7 @@
                     statusEl.className = 'whatsapp-status linked';
                         messageEl.textContent = currentModules.money
                             ? 'Share the invite link with staff. They send sales, invoices, or photos in the group; reply OK to confirm.'
-                            : 'Share the invite link with staff. They reply to reminders in the group.';
+                            : 'Share the invite link with staff. Reminders go to each person. The morning list of finished tasks goes to the owner and manager.';
                         showWhatsAppInviteLink(bodyEl, data.provision && data.provision.inviteLink);
                     return;
                 }
@@ -2094,6 +2111,180 @@
             list.innerHTML = lines.map(function (line) { return '<li>' + line + '</li>'; }).join('');
         }
 
+        function shiftIso(iso, days) {
+            const d = new Date(String(iso) + 'T12:00:00Z');
+            if (Number.isNaN(d.getTime())) return '';
+            d.setUTCDate(d.getUTCDate() + days);
+            return d.toISOString().slice(0, 10);
+        }
+
+        function dayByIso(days, iso) {
+            return (days || []).find(function (day) { return day.day === iso; }) || null;
+        }
+
+        function recordedSale(day) {
+            if (!day || !day.closes) return { missing: true, text: 'No close' };
+            return { missing: false, text: money(day.sales) };
+        }
+
+        function kpiCard(label, figure, note) {
+            return '<div class="own-kpi' + (figure.missing ? ' missing' : '') + '"><span>' + esc(label) +
+                '</span><strong>' + esc(figure.text) + '</strong><em>' + esc(note) + '</em></div>';
+        }
+
+        function salesChart(days) {
+            const host = document.getElementById('ownChart');
+            const note = document.getElementById('ownChartNote');
+            if (!host) return;
+            const slice = (days || []).slice(-7);
+            if (!slice.length) {
+                host.innerHTML = '<p class="own-note">No days in this range.</p>';
+                return;
+            }
+            const known = slice.filter(function (day) { return day.closes > 0; });
+            const max = Math.max(1, ...known.map(function (day) { return Number(day.sales) || 0; }));
+            const w = 640;
+            const h = 160;
+            const step = slice.length > 1 ? (w - 36) / (slice.length - 1) : 0;
+            const runs = [];
+            let run = [];
+            const labels = slice.map(function (day, i) {
+                const x = 18 + i * step;
+                const label = String(day.day || '').slice(5);
+                if (day.closes > 0) {
+                    const y = 18 + (1 - (Number(day.sales) || 0) / max) * 110;
+                    run.push(x.toFixed(1) + ',' + y.toFixed(1));
+                } else if (run.length) {
+                    runs.push(run);
+                    run = [];
+                }
+                return '<text x="' + x.toFixed(1) + '" y="' + (h - 6) + '" text-anchor="middle">' + esc(label) + '</text>';
+            }).join('');
+            if (run.length) runs.push(run);
+            const marks = runs.map(function (points) {
+                if (points.length === 1) {
+                    const xy = points[0].split(',');
+                    return '<circle cx="' + xy[0] + '" cy="' + xy[1] + '" r="4" fill="#059669"></circle>';
+                }
+                const area = points[0] + ' ' + points.join(' ') + ' ' + points[points.length - 1].split(',')[0] + ',128';
+                return '<polygon points="' + area + '" fill="#d1fae5"></polygon>' +
+                    '<polyline points="' + points.join(' ') + '" fill="none" stroke="#059669" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></polyline>';
+            }).join('');
+            if (note) {
+                note.textContent = known.length
+                    ? 'Last ' + slice.length + ' days. A day with no close is left blank, not drawn as $0.'
+                    : 'No confirmed close in these days.';
+            }
+            host.innerHTML =
+                '<svg class="own-chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Recorded sales">' +
+                marks + labels +
+                '</svg>';
+        }
+
+        async function loadOwnerOverview(storeId) {
+            const kpis = document.getElementById('ownKpis');
+            const attention = document.getElementById('ownAttention');
+            if (!kpis || !storeId) return;
+            kpis.innerHTML = '<div class="own-kpi"><span>Recorded numbers</span><strong>Loading…</strong></div>';
+            try {
+                const headers = getAuthHeaders();
+                const [monthRes, invoiceRes, todayRes, meRes] = await Promise.all([
+                    fetch('/api/stores/summary?storeId=' + encodeURIComponent(storeId) + '&period=month', { headers: headers }),
+                    fetch('/api/stores/data?storeId=' + encodeURIComponent(storeId) + '&type=invoices', { headers: headers }),
+                    fetch('/api/stores/today?storeId=' + encodeURIComponent(storeId), { headers: headers }),
+                    fetch('/api/auth/me'),
+                ]);
+                const monthJson = await monthRes.json();
+                if (!monthRes.ok || !monthJson.report) throw new Error(monthJson.error || 'Could not load the month');
+                const report = monthJson.report;
+                const days = report.days || [];
+                const todayIso = report.to;
+                const yesterdayIso = shiftIso(todayIso, -1);
+                let yesterday = dayByIso(days, yesterdayIso);
+                if (!yesterday && yesterdayIso) {
+                    const yRes = await fetch('/api/stores/summary?storeId=' + encodeURIComponent(storeId) + '&period=custom&from=' + yesterdayIso + '&to=' + yesterdayIso, { headers: headers });
+                    const yJson = await yRes.json();
+                    if (yRes.ok && yJson.report) yesterday = dayByIso(yJson.report.days || [], yesterdayIso);
+                }
+                const today = dayByIso(days, todayIso);
+                const totals = report.totals || {};
+                const invoiceJson = invoiceRes.ok ? await invoiceRes.json() : { invoices: [] };
+                let openCount = 0;
+                let openSum = 0;
+                let unpriced = 0;
+                (invoiceJson.invoices || []).forEach(function (item) {
+                    const d = item.data || {};
+                    const amount = Number(d.amount);
+                    if (!Number.isFinite(amount)) {
+                        unpriced += 1;
+                        return;
+                    }
+                    if (!invoiceIsPaid(d)) {
+                        openCount += 1;
+                        openSum += invoiceRemaining(d);
+                    }
+                });
+                const todayJson = todayRes.ok ? await todayRes.json() : {};
+                const me = meRes.ok ? await meRes.json() : {};
+                const first = me.user && me.user.name ? String(me.user.name).trim().split(/\s+/)[0] : '';
+                const hour = new Date().getHours();
+                const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+                const greet = document.getElementById('ownGreeting');
+                const when = document.getElementById('ownDate');
+                if (greet) greet.textContent = first ? hello + ', ' + first + '.' : hello + '.';
+                if (when) when.textContent = (todayJson.storeName || report.storeName || 'This business') + ' · ' + (report.label || 'This month');
+                const expenseNote = Number(totals.expenses) > 0 ? 'Recorded this month' : 'None recorded this month';
+                kpis.innerHTML =
+                    kpiCard("Yesterday's sales", recordedSale(yesterday), yesterday && yesterday.closes ? 'Confirmed close' : 'Not on file') +
+                    kpiCard("Today's recorded sales", recordedSale(today), today && today.closes ? 'Confirmed close' : 'Not on file yet') +
+                    kpiCard('Month-to-date sales', { missing: !totals.closes, text: totals.closes ? money(totals.sales) : 'No closes' }, totals.closes ? String(totals.closes) + ' confirmed' : 'Nothing confirmed this month') +
+                    kpiCard('Recorded expenses', { missing: !(Number(totals.expenses) > 0), text: Number(totals.expenses) > 0 ? money(totals.expenses) : 'None recorded' }, expenseNote) +
+                    kpiCard('Outstanding invoices', { missing: false, text: openCount ? money(openSum) : (invoiceRes.ok ? '$0.00' : 'Unavailable') }, openCount ? openCount + ' still open' : (invoiceRes.ok ? 'None open' : 'Could not load bills')) +
+                    kpiCard('Pending approvals', { missing: false, text: String(document.getElementById('pendingCount')?.textContent || '0') }, 'Drafts waiting for OK');
+                salesChart(days);
+                const items = [];
+                const pendingText = document.getElementById('pendingCount')?.textContent || '0';
+                if (Number(pendingText) > 0) items.push('<a href="/crew?storeId=' + encodeURIComponent(storeId) + '">' + esc(pendingText) + ' drafts waiting for OK</a><span>Review</span>');
+                if (openCount) items.push('<a href="#" data-jump="invoices">' + esc(String(openCount)) + ' open bills · ' + esc(money(openSum)) + '</a><span>Finances</span>');
+                if (unpriced) items.push('<span>' + esc(String(unpriced)) + ' bills have no amount</span><span>Not counted</span>');
+                if (!today || !today.closes) items.push('<span>Today has no confirmed close</span><span>Missing</span>');
+                (todayJson.reminders || []).slice(0, 3).forEach(function (task) {
+                    items.push('<span>' + esc(task.title || 'Open task') + '</span><span>Today</span>');
+                });
+                if (attention) {
+                    attention.innerHTML = items.length
+                        ? items.map(function (row) { return '<li>' + row + '</li>'; }).join('')
+                        : '<li><span>Nothing new needs you</span><span></span></li>';
+                    attention.querySelectorAll('[data-jump]').forEach(function (link) {
+                        link.addEventListener('click', function (event) {
+                            event.preventDefault();
+                            showPage(link.getAttribute('data-jump'));
+                        });
+                    });
+                }
+                const brief = document.getElementById('dayBriefLines');
+                const briefTitle = document.getElementById('dayBriefTitle');
+                if (briefTitle) briefTitle.textContent = 'From the records';
+                if (brief) {
+                    const lines = [];
+                    lines.push(yesterday && yesterday.closes
+                        ? "Yesterday's recorded sales were " + money(yesterday.sales) + '.'
+                        : "Yesterday's close is not on file.");
+                    lines.push(openCount
+                        ? openCount + ' invoices still have a balance, ' + money(openSum) + ' together.'
+                        : 'No open invoice balance is on file.');
+                    lines.push(Number(pendingText) > 0
+                        ? pendingText + ' drafts are waiting for OK. Nothing here saves them.'
+                        : 'No drafts are waiting for OK.');
+                    const tasks = (todayJson.reminders || []).length;
+                    if (tasks) lines.push(tasks + (tasks === 1 ? ' task is still open today.' : ' tasks are still open today.'));
+                    brief.innerHTML = lines.map(function (line) { return '<li><span>' + esc(line) + '</span></li>'; }).join('');
+                }
+            } catch (error) {
+                kpis.innerHTML = '<div class="own-kpi missing"><span>Recorded numbers</span><strong>Could not load</strong><em>' + esc(error.message || 'Try again') + '</em></div>';
+            }
+        }
+
         // Load dashboard stats
         async function loadDashboard(storeId) {
             if (!storeId) {
@@ -2138,6 +2329,7 @@
                 
                 logActivity('Dashboard loaded', `Loaded dashboard for store ${storeId}`);
                 await loadWhatsAppProvision(storeId);
+                if (currentPage === 'dashboard') await loadOwnerOverview(storeId);
             } catch (error) {
                 console.error('Error loading dashboard:', error);
                 ['todaySales', 'todayInvoices', 'todayOrders', 'pendingCount', 'aiReadingsCount'].forEach(id => {
@@ -2647,7 +2839,8 @@
             const items = dataListState.items;
             console.log(`renderTable called with type: ${type}, items count: ${items.length}`);
             if (!items || items.length === 0) {
-                container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📭</div><h3>No data available</h3></div>';
+                const title = type === 'orders' ? 'No orders placed yet' : 'No data available';
+                container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📭</div><h3>' + title + '</h3></div>';
                 return;
             }
             const filtered = filterDataItems(items, type, dataListState.query, dataListState.flaggedOnly);
@@ -3357,9 +3550,11 @@
 
         function paintBookTabs(page, pageElement) {
             document.querySelectorAll('.book-tabs').forEach(function (el) { el.remove(); });
+            const salesTabs = ['sales', 'Sales', 'orders', 'Orders', 'inbox', 'Inbox'];
             const groups = {
-                sales: ['sales', 'Sales', 'inbox', 'Inbox'],
-                inbox: ['sales', 'Sales', 'inbox', 'Inbox'],
+                sales: salesTabs,
+                orders: salesTabs,
+                inbox: salesTabs,
                 invoices: ['invoices', 'Invoices', 'expenses', 'Expenses', 'summary', 'Reports'],
                 expenses: ['invoices', 'Invoices', 'expenses', 'Expenses', 'summary', 'Reports'],
                 summary: ['invoices', 'Invoices', 'expenses', 'Expenses', 'summary', 'Reports'],
@@ -3368,7 +3563,7 @@
             if (!spec) return;
             const nav = document.createElement('nav');
             nav.className = 'book-tabs';
-            nav.setAttribute('aria-label', page === 'sales' || page === 'inbox' ? 'Sales' : 'Finances');
+            nav.setAttribute('aria-label', page === 'invoices' || page === 'expenses' || page === 'summary' ? 'Finances' : 'Sales');
             for (let i = 0; i < spec.length; i += 2) {
                 const id = spec[i];
                 const button = document.createElement('button');
@@ -3424,6 +3619,8 @@
                 updateActivityLog();
             } else if (page === 'summary') {
                 loadSummaryData();
+            } else if (page === 'dashboard' && currentStoreId) {
+                loadDashboard(currentStoreId);
             } else if (!currentStoreId) {
                 console.warn('No storeId available, cannot load page data');
             }
@@ -3534,11 +3731,9 @@
             scheduleDraft = { weekStart: '', rows: [] };
             if (currentStoreId) {
                 loadDashboard(currentStoreId);
-                if (currentPage === 'dashboard') {
-                    loadTabData(currentStoreId, currentTab);
-                } else if (currentPage === 'summary') {
+                if (currentPage === 'summary') {
                     loadSummaryData();
-                } else {
+                } else if (currentPage !== 'dashboard' && currentPage !== 'settings' && currentPage !== 'activity') {
                     loadPageData(currentPage);
                 }
                 logActivity('Store changed', `Switched to store ${currentStoreId}`);
@@ -3676,6 +3871,21 @@
         });
 
         // The tasks page is its own screen; carry the selected store over.
+        document.getElementById('ownAsk')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = (document.getElementById('ownAskInput')?.value || '').trim();
+            const params = new URLSearchParams();
+            if (currentStoreId) params.set('storeId', currentStoreId);
+            if (text) params.set('q', text.slice(0, 500));
+            location.href = '/crew' + (params.toString() ? '?' + params.toString() : '');
+        });
+        document.querySelectorAll('#settingsPage [data-page]').forEach((link) => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                showPage(link.getAttribute('data-page'));
+            });
+        });
+
         document.getElementById('tasksLink').addEventListener('click', (e) => {
             e.preventDefault();
             location.href = '/tasks?view=setup' + (currentStoreId ? '&storeId=' + encodeURIComponent(currentStoreId) : '');
@@ -3687,6 +3897,10 @@
                 e.preventDefault();
                 if (item.id === 'tasksMenuItem') {
                     location.href = '/tasks?view=setup' + (currentStoreId ? '&storeId=' + encodeURIComponent(currentStoreId) : '');
+                    return;
+                }
+                if (item.id === 'opsMenuItem') {
+                    location.href = '/tasks' + (currentStoreId ? '?storeId=' + encodeURIComponent(currentStoreId) : '');
                     return;
                 }
                 if (item.id === 'crewMenuItem') {
@@ -3745,7 +3959,7 @@
         function openStartPage() {
             const opened = startPage === 'paidouts' ? 'invoices' : startPage;
             if (opened && document.getElementById(opened + 'Page')) showPage(opened);
-            else showPage('summary');
+            else showPage('dashboard');
         }
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', () => {

@@ -74,6 +74,14 @@ export function decideAiUse(input: { text: string; hasMedia: boolean }): AiGate 
 
   if (/\d/.test(text) || NUMBER_WORDS.test(text) || PROBLEM_WORDS.test(text) || ORDER_WORDS.test(text)) return { useAi: true };
 
+  if (/^(ignore|never ?mind|nevermind|disregard|skip that|forget (that|it))\b/i.test(text)) {
+    return {
+      useAi: false,
+      reply: "Got it. I won't file that as an equipment problem.",
+      classification: 'CHATTER',
+    };
+  }
+
   if (EMOJI_ONLY.test(text) || ACK.test(text)) return { useAi: false, reply: null, classification: 'CHATTER' };
   if (GREETING.test(text)) return { useAi: false, reply: GREETING_REPLY, classification: 'CHATTER' };
   if (isWhereSavedQuestion(text)) return { useAi: false, reply: WHERE_SAVED_REPLY, classification: 'CHATTER' };

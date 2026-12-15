@@ -10,7 +10,7 @@ import {
   tryAutoLinkGroupFromSender,
 } from './autoLinkWhatsAppGroup';
 import { resolveStoreIdForIncomingMessage } from './whatsappStoreResolution';
-import { handleWhatsAppCommand, isWhatsAppCommand } from './whatsappCommands';
+import { confirmAllWaitingDrafts, handleWhatsAppCommand, isBulkOk, isWhatsAppCommand } from './whatsappCommands';
 import { releaseHeldMessages, sendWhatsAppMessage } from './whatsappMessaging';
 import { createOpenAiUnderstander } from './understanding/extractor';
 import { understandAndRespond } from './understanding/service';
@@ -20,6 +20,7 @@ import { isSheetConnected } from './googleSheetsRows';
 import { tryTaskEvidence } from './tasks/evidence';
 import { answerLabelMessage } from './tasks/productLabels';
 import { tryWhatsAppAiChat } from './aiChatAsk';
+import { tryOrderChatCorrection } from './understanding/orderChat';
 import { checkAiBudget } from './understanding/budget';
 import { logApp, logAppError, maskPhone, serializeError } from './requestLog';
 import {
@@ -293,14 +294,54 @@ async function handleInboundWhatsApp(
     }
   }
 
+  // "save it to Rockaway" or "vendor ABC" corrects the latest order instead of being dropped.
+  if (text && !mediaId) {
+    try {
+      const corrected = await tryOrderChatCorrection(prisma, phoneE164, storeId, text);
+      if (corrected) {
+        logWaPath({ messageId, from, storeId: corrected.storeId, path: 'order_chat' });
+        await sendWhatsAppMessage(prisma, phoneE164, corrected.message, corrected.storeId);
+        await updateMessageLog(prisma, messageId, {
+          classification: 'ORDER_CHAT',
+          processed: true,
+          storeId: corrected.storeId,
+        });
+        return;
+      }
+    } catch (error) {
+      logAppError('wa.order_chat', { messageId, ...serializeError(error) });
+    }
+  }
+
+  // "take all as OK" saves every draft waiting for this store, not only the latest message.
+  if (text && !mediaId && isBulkOk(text)) {
+    try {
+      const member = await prisma.userDirectory.findUnique({ where: { phoneE164 }, select: { role: true } });
+      const allowed = member?.role === 'OWNER' || member?.role === 'MANAGER';
+      const result = allowed
+        ? await confirmAllWaitingDrafts(prisma, phoneE164, storeId, input.groupId ?? null)
+        : {
+            success: false,
+            storeId,
+            message: 'Only the owner or manager can save every draft. Reply OK to save the latest one.',
+          };
+      logWaPath({ messageId, from, storeId, path: 'bulk_ok' });
+      await sendWhatsAppMessage(prisma, phoneE164, result.message, storeId);
+      await updateMessageLog(prisma, messageId, { classification: 'OK', processed: true, storeId });
+      return;
+    } catch (error) {
+      logAppError('wa.bulk_ok', { messageId, ...serializeError(error) });
+    }
+  }
+
   // Owner/manager question, in a private chat or the store group. A photo or a filing stays on the ops path.
-  if (text && !mediaId && !input.groupId) {
+  if (text && !mediaId) {
     try {
       const chat = await tryWhatsAppAiChat(prisma, {
         phoneE164,
         storeId,
         text,
-        groupId: null,
+        groupId: input.groupId ?? null,
         hasMedia: false,
       });
       if (chat.handled) {

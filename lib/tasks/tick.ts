@@ -1,18 +1,19 @@
 import type { PrismaClient } from '@prisma/client';
 import {
   managerPhonesForStore,
-  postToStoreGroups,
   sendWelcomeTemplate,
   sendWhatsAppMessage,
   sendWhatsAppTextOrTemplate,
   type TemplateFallback,
 } from '../whatsappMessaging';
-import { formatLocalTime } from './time';
+import { addDaysLocal, formatLocalTime } from './time';
 import { maybeMorningDepositText } from '../understanding/depositDue';
 import { releaseAwaitingCloses } from '../understanding/awaitingText';
 import { maybeThursdayHoursText } from '../understanding/hoursDigest';
 import { alertMessage, reminderMessage, type MessageRun } from './messages';
 import { dueSoFar } from './schedule';
+import { labelDueToday } from './productLabels';
+import { readStoredSetup, shiftReminderTimes, usesShiftMiddle } from './storeSetup';
 import { localDateString } from './time';
 import { logApp, logAppError, maskPhone, serializeError } from '../requestLog';
 import { taskAlertsEnabled } from '../notify/channels';
@@ -89,6 +90,7 @@ interface TemplateRow {
   lateAfterMinutes: number;
   active: boolean;
   createdAt: Date;
+  shift: string | null;
 }
 
 interface RunRow {
@@ -172,21 +174,19 @@ export async function diagnoseTaskAlertDelivery(
   const linkedOnly = fallback.filter((p) => !localPhones.has(p));
   const usingLinkedOwnerPhone = members.length === 0 && linkedOnly.length > 0;
   const linkedOwnerPhoneMasked = usingLinkedOwnerPhone ? maskPhone(linkedOnly[0]) ?? null : null;
-  const canDeliver = groups > 0 || staffCount > 0 || managerCount > 0 || fallback.length > 0;
+  const canDeliver = staffCount > 0 || managerCount > 0 || fallback.length > 0;
   let hint = '';
   if (!alertsEnabled) {
     hint = 'WhatsApp task alerts are off for this business. Turn them on under Setup → Tasks.';
   } else if (!canDeliver) {
-    hint =
-      'No WhatsApp group or people on this business. Add staff (or an owner/manager phone) under People, or link a store WhatsApp group — then tap Send alerts again.';
+    hint = 'No staff or manager phone on this business. Add them under People, then reminders can go out.';
+  } else if (staffCount > 0) {
+    hint = 'Due reminders go to staff. The owner and manager get a morning list of what this store finished.';
   } else if (usingLinkedOwnerPhone) {
     hint =
-      `Your owner WhatsApp (${linkedOwnerPhoneMasked || 'linked number'}) is on another business you own — task alerts for this one still DM that number. Add staff under People so the shift gets them too.`;
-  } else if (groups === 0 && staffCount === 0) {
-    hint =
-      'No staff listing and no group — alerts will DM the owner/manager phone. Add staff under People so the shift gets them.';
+      `No staff yet. Reminders and the morning list go to your owner WhatsApp (${linkedOwnerPhoneMasked || 'linked number'}). Add staff under People so the shift gets the reminders.`;
   } else {
-    hint = 'Delivery path looks ready. If nothing arrives, the person may need to message opsAi first (24-hour WhatsApp window), or reply to a welcome template.';
+    hint = 'No staff yet, so reminders go to the owner or manager. Add staff under People so the shift gets them. The morning list still goes to the owner and manager.';
   }
   return {
     alertsEnabled,
@@ -241,7 +241,7 @@ export async function sendTaskAlertTest(
   let welcomed = 0;
   let hint = delivery.hint;
   // task_due can be missing on another Meta account; the welcome template still opens the window.
-  if (sent === 0 && delivery.groupCount === 0) {
+  if (sent === 0) {
     for (const phone of await alertDmPhones(prisma, storeId)) {
       if (await sendWelcomeTemplate(prisma, phone, { storeId, storeName })) welcomed += 1;
     }
@@ -254,9 +254,9 @@ export async function sendTaskAlertTest(
 }
 
 /**
- * Group first (the shift sees it together). Otherwise DM store staff.
- * Owners/managers are not CC'd on every due/remind — they get brief daily/weekly summaries.
- * If there is no staff listing, fall back to owners/managers, then manager phones.
+ * Private message to staff. There is no group conversation for reminders.
+ * Owners and managers are not copied on each reminder — they get the morning list.
+ * With no staff on file, the owner or manager gets it so the task is not silent.
  */
 export async function deliverToStore(
   prisma: PrismaClient,
@@ -264,9 +264,6 @@ export async function deliverToStore(
   text: string,
   template?: TemplateFallback
 ): Promise<number> {
-  const posted = await postToStoreGroups(prisma, storeId, text);
-  if (posted > 0) return posted;
-
   const members = await prisma.userDirectory.findMany({ where: { storeId, isActive: true } });
   const staff = members.filter((member) => member.role === 'STAFF');
   const bosses = members.filter((member) => member.role === 'OWNER' || member.role === 'MANAGER');
@@ -317,11 +314,12 @@ function smallestFreeCode(used: Set<number>): number {
 async function tickStore(prisma: PrismaClient, storeId: string, templates: TemplateRow[], now: Date, result: TickResult): Promise<void> {
   const store = await prisma.storeConfig.findUnique({
     where: { storeId },
-    select: { storeName: true, timezone: true, active: true, profileJson: true },
+    select: { storeName: true, timezone: true, active: true, profileJson: true, setupJson: true },
   });
   if (!store || store.active === false) return;
   const timeZone = store.timezone || 'America/New_York';
   const today = localDateString(now, timeZone);
+  const setup = readStoredSetup(store.setupJson);
   const byId = new Map(templates.map((t) => [t.id, t]));
   // When alerts are off we still advance run state so turning them back on does not dump a backlog.
   const alertsOn = taskAlertsEnabled(store.profileJson);
@@ -336,9 +334,23 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
   const due: Array<{ template: TemplateRow; dueAt: Date }> = [];
   for (const template of templates) {
     // "Every N days" counts from the day the task was made, unless the owner picked a start date.
-    const schedule = { ...template, anchorDate: template.anchorDate ?? localDateString(template.createdAt, timeZone) };
-    for (const dueAt of dueSoFar(schedule, now, timeZone, template.createdAt)) {
-      if (!known.has(`${template.id}|${dueAt.getTime()}`)) due.push({ template, dueAt });
+    const openAlready = openRows.some((run) => run.templateId === template.id);
+    const labelDue = labelDueToday(template, today, timeZone, openAlready);
+    if (labelDue === 'later') continue;
+    const mids = !labelDue && setup && usesShiftMiddle(template) ? shiftReminderTimes(setup, template.shift) : null;
+    const schedules = labelDue
+      ? [{ ...template, frequency: 'once', anchorDate: today, startTime: labelDue.startTime }]
+      : (mids && mids.length > 0 ? mids : [template.startTime]).map((startTime) => ({
+          ...template,
+          startTime,
+          endTime: mids && mids.length > 0 ? null : template.endTime,
+          repeatEveryMinutes: mids && mids.length > 0 ? null : template.repeatEveryMinutes,
+          anchorDate: template.anchorDate ?? localDateString(template.createdAt, timeZone),
+        }));
+    for (const schedule of schedules) {
+      for (const dueAt of dueSoFar(schedule, now, timeZone, template.createdAt)) {
+        if (!known.has(`${template.id}|${dueAt.getTime()}`)) due.push({ template, dueAt });
+      }
     }
   }
   due.sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
@@ -576,8 +588,9 @@ async function tickAdminSummaries(
         else result.weeklySummaries += 1;
       };
 
-      if (shouldSendDailyAdminSummary(today, nowMinutes)) {
-        await sendIfDue('daily', adminDailySummaryMessageId(store.storeId, today), new Set([today]), today);
+      if (shouldSendDailyAdminSummary(nowMinutes)) {
+        const yesterday = addDaysLocal(today, -1);
+        await sendIfDue('daily', adminDailySummaryMessageId(store.storeId, yesterday), new Set([yesterday]), yesterday);
       }
       if (shouldSendWeeklyAdminSummary(today, nowMinutes)) {
         await sendIfDue(

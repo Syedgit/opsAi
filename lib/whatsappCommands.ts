@@ -9,7 +9,9 @@ import {
   confirmPendingAction,
   getLatestPendingAction,
   getLatestPendingBatch,
+  isAwaitingText,
 } from './pendingActionService';
+import { attentionLine } from './agents/attentionLines';
 import { adminFlagNotice, failCheckMessages, shortReviewBlurb, whatsAppReviewFollowUp } from './entryReview';
 import { describeDepositRule, matchStore, type Check } from './understanding/checks';
 import { applyFixToPayload, dailyClosePayload, describeEntryPayload, invoicePayload, scheduleHoursMessage, scheduleSheetMessage } from './understanding/plan';
@@ -43,6 +45,16 @@ const COMMAND_RE =
 const TAP_RE = /^(show summary|👍 got it|got it)$/i;
 /** Old link command only — not "store sales" / "store cash" captions on a close photo. */
 const STORE_LINK_RE = /^STORE(\s+S\d+)?$/i;
+
+/** "take all as OK", "OK all", "approve all" — save every draft waiting for this store. */
+export function isBulkOk(text: string): boolean {
+  const trimmed = text.trim().replace(/[.!]+$/, '');
+  return (
+    /^take\s+all\s+as\s+ok(?:ay)?$/i.test(trimmed) ||
+    /^(?:ok|okay|approve|confirm|save|accept)\s+all$/i.test(trimmed) ||
+    /^(?:all|everything)\s+(?:ok|okay|approved)$/i.test(trimmed)
+  );
+}
 
 export function isWhatsAppCommand(text: string): boolean {
   const trimmed = text.trim();
@@ -130,7 +142,64 @@ export async function confirmLatestReport(prisma: PrismaClient, phoneE164: strin
       message: "✅ You're all set. Send today's close, an invoice, or a photo here. Reply HELP for commands.",
     };
   }
+  return confirmDraftBatch(prisma, phoneE164, batch, inboundGroupId);
+}
 
+/** Save every draft still waiting for this store. A hard fail stays waiting. */
+export async function confirmAllWaitingDrafts(
+  prisma: PrismaClient,
+  phoneE164: string,
+  storeId: string,
+  inboundGroupId?: string | null
+): Promise<CommandResult> {
+  const store = await prisma.storeConfig.findUnique({
+    where: { storeId },
+    select: { storeName: true },
+  });
+  const storeName = store?.storeName || storeId;
+  const rows = await prisma.pendingActions.findMany({
+    where: { storeId, status: PendingStatus.PENDING },
+    orderBy: { createdAt: 'asc' },
+  });
+  const open = rows.filter((row) => !isAwaitingText(row.payloadJson));
+  const held = open.filter((row) => failCheckMessages(row.payloadJson).length > 0);
+  const ready = open.filter((row) => failCheckMessages(row.payloadJson).length === 0);
+  if (ready.length === 0 && held.length === 0) {
+    return { success: true, message: `${storeName}\nNothing is waiting for OK.`, storeId };
+  }
+  if (ready.length === 0) {
+    return {
+      success: false,
+      storeId,
+      message: [
+        `${storeName}`,
+        'Not saved yet — fix these first:',
+        ...held.map((row) => `• ${attentionLine(row)}`),
+        '',
+        'Reply FIX <field> <value>, then OK. Or CANCEL.',
+      ].join('\n'),
+    };
+  }
+  const saved = await confirmDraftBatch(prisma, phoneE164, ready, inboundGroupId);
+  if (held.length === 0) return saved;
+  return {
+    ...saved,
+    storeId,
+    message: [
+      saved.message,
+      '',
+      `Still waiting, fix these first:`,
+      ...held.map((row) => `• ${attentionLine(row)}`),
+    ].join('\n'),
+  };
+}
+
+async function confirmDraftBatch(
+  prisma: PrismaClient,
+  phoneE164: string,
+  batch: Awaited<ReturnType<typeof getLatestPendingBatch>>,
+  inboundGroupId?: string | null
+): Promise<CommandResult> {
   // Hard fails stay in WhatsApp: FIX before OK. Soft flags can save, then we repeat them in the reply.
   const blocked: string[] = [];
   for (const pending of batch) {
@@ -326,16 +395,22 @@ export async function confirmLatestReport(prisma: PrismaClient, phoneE164: strin
   });
   const nameById = new Map(storeRows.map((s) => [s.storeId, s.storeName || s.storeId]));
   const storeNames = storeIds.map((id) => nameById.get(id) || id);
-  const where =
-    storeNames.length === 1 ? ` for ${storeNames[0]}` : storeNames.length > 1 ? ` for ${storeNames.join(' and ')}` : '';
-  let message: string;
-  if (sheetsFailed > 0) {
-    // Never claim a sheet was updated when it was not.
-    message = `✅ Saved ${count}${where} to your dashboard (Daily sales / Invoices).\n⚠️ The Google Sheet could not be updated this time.`;
-  } else if (sheetsWritten > 0) {
-    message = `✅ Saved ${count}${where} to your dashboard (Daily sales / Invoices) and Google Sheet.`;
-  } else {
-    message = `✅ Saved ${count}${where} to your dashboard (Daily sales / Invoices).`;
+  const head = storeNames.length === 1 ? storeNames[0] : storeNames.join(' · ');
+  const orderOnly = batch.every((p) => {
+    const payload = p.payloadJson as Record<string, unknown> | null;
+    return payload?._kind === 'order' || p.type === 'ORDER_REQUEST';
+  });
+  const place = orderOnly ? 'Sales → Orders' : 'Daily sales / Invoices';
+  const sheetLine =
+    sheetsFailed > 0
+      ? 'The Google Sheet could not be updated.'
+      : sheetsWritten > 0
+        ? 'Copied to the Google Sheet.'
+        : '';
+  let message = head ? `${head}\nSaved ${count}. ${place}.` : `Saved ${count}. ${place}.`;
+  if (sheetLine) message += `\n${sheetLine}`;
+  if (orderOnly) {
+    message += '\nIf the store or vendor is wrong, say it here, like: save it to Rockaway, or vendor ABC.';
   }
 
   if (softFlags.length > 0) message += `\n\n${softFlags.join('\n\n')}`;

@@ -53,6 +53,8 @@ describe('photos for a store that sends a daily text', () => {
     expect(plan.entries[0].payload.awaiting_text).toBe(true);
     const reply = formatEntriesReply(plan.entries);
     expect(reply).toContain('📷 Denville');
+    expect(reply).toContain('Gallons: 1,243.54');
+    expect(reply).toContain('Cash: $700.05');
     expect(reply).toContain('Nothing to confirm yet');
     expect(reply).not.toContain('Reply OK');
   });
@@ -299,6 +301,7 @@ describe('planUnderstanding: daily close', () => {
     const multi = planUnderstanding(unnamed, { ...ctx, multiStoreSender: true }).entries[0];
     expect(multi.storeId).toBe('S001');
     expect(multi.lines.join('\n')).toContain('No store name found, so this is under Rockaway');
+    expect(multi.lines.join('\n')).toContain('save it to Denville');
     const single = planUnderstanding(unnamed, ctx).entries[0];
     expect(single.checks.some((c) => c.id === 'store_not_named')).toBe(false);
   });
@@ -1142,6 +1145,29 @@ describe('planUnderstanding: order list', () => {
     const [entry] = planUnderstanding(cigs, ctx).entries;
     expect(entry.checks.map((c) => c.id)).toContain('vendor_unmatched');
     expect(entry.lines.join('\n')).toContain('add HLA / ABC / RPS');
+  });
+
+  it('files under the store named in save it to, ahead of another store in the same text', () => {
+    const [entry] = planUnderstanding(
+      {
+        kind: 'order',
+        confidence: 0.9,
+        needsReview: [],
+        order: {
+          storeHint: 'Denville',
+          vendorHint: 'ABC',
+          items: [{ description: 'Pepsi', quantity: 1, unit: 'case' }],
+        },
+      },
+      {
+        ...withVendors,
+        primaryStoreId: 'S002',
+        multiStoreSender: true,
+        messageText: 'Order · Denville\nVendor: ABC (Drinks)\n1 case Pepsi\nsave it to Rockaway',
+      }
+    ).entries;
+    expect(entry.storeId).toBe('S001');
+    expect(entry.storeName).toBe('Rockaway');
   });
 
   it('lets FIX vendor switch to another catalog name', () => {

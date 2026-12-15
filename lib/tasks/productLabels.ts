@@ -9,14 +9,13 @@ import { addDaysLocal, localDateString, localMinutesOfDay, parseHHMM } from './t
  * The flavor name is the product. A later sticker with the same name updates that date.
  * A name the store does not have yet is added, and a reminder is set.
  * Enjoy by, use by, expire by, best by, and sell by are the date. Prepared is not.
- * The reminder is 4 hours before that clock, so the store can pull it in time.
- * A sticker with no clock is treated as 7:00pm, so the reminder is 3:00pm.
+ * The reminder goes out at 9:00pm the night before, so the store can print the next label.
+ * If that time has already passed, the reminder goes out a couple of minutes later.
  * Known 7-Clean items also carry the inspector's standard, so a missed pull shows on the score.
  */
 
-/** When a sticker has no clock, this is the expiration time the 4-hour reminder is counted from. */
-export const LABEL_REMIND_AT = '19:00';
-const LABEL_LEAD_MINUTES = 4 * 60;
+/** 9:00pm the night before the date, when the store should update the label. */
+export const LABEL_UPDATE_AT = '21:00';
 const KEY_PREFIX = 'label-exp:';
 const MAX_TEMPLATES_PER_STORE = 100;
 const UNNAMED = 'Unnamed';
@@ -535,17 +534,44 @@ export function labelReminderPlan(
   now: Date,
   timeZone: string
 ): { startTime: string; line: string } {
-  const at = (label.expiresAt ? parseHHMM(label.expiresAt) : null) ?? parseHHMM(LABEL_REMIND_AT) ?? 19 * 60;
-  const mins = Math.max(0, at - LABEL_LEAD_MINUTES);
-  if (label.expiresOn === today) {
-    const nowMinutes = localMinutesOfDay(now, timeZone);
-    if (nowMinutes >= mins) {
-      const startTime = formatHHMM(Math.min(nowMinutes + 2, 23 * 60 + 59));
-      return { startTime, line: `Reminder at ${prettyTime(startTime)}.` };
-    }
+  void label.expiresAt;
+  const night = parseHHMM(LABEL_UPDATE_AT) ?? 21 * 60;
+  const remindOn = addDaysLocal(label.expiresOn, -1);
+  const nowMinutes = localMinutesOfDay(now, timeZone);
+  const nightPassed = remindOn < today || (remindOn === today && nowMinutes >= night);
+  if (nightPassed) {
+    const startTime = formatHHMM(Math.min(nowMinutes + 2, 23 * 60 + 59));
+    const why = label.expiresOn === today ? 'It expires today.' : 'The 9:00pm reminder already passed.';
+    return { startTime, line: `${why} Reminder at ${prettyTime(startTime)}.` };
   }
-  const startTime = formatHHMM(mins);
-  return { startTime, line: `Reminder at ${prettyTime(startTime)}, 4 hours before it expires.` };
+  const when = remindOn === today ? 'tonight' : prettyDate(remindOn, today);
+  return { startTime: LABEL_UPDATE_AT, line: `Reminder ${when} at 9:00pm, the night before, so you can update it.` };
+}
+
+/**
+ * When a saved label is due. The expiration stays on the row.
+ * The ping is 9:00pm the night before. A label entered after that still pings once.
+ * Null means this row is not a label.
+ */
+export function labelDueToday(
+  template: { fallback: string | null; anchorDate: string | null; startTime: string; createdAt: Date },
+  today: string,
+  timeZone: string,
+  hasOpenRun: boolean
+): { startTime: string } | 'later' | null {
+  if (!isLabelKey(template.fallback) || !template.anchorDate) return null;
+  const dayBefore = addDaysLocal(template.anchorDate, -1);
+  const createdDay = localDateString(template.createdAt, timeZone);
+  const stored = parseHHMM(template.startTime);
+  const night = parseHHMM(LABEL_UPDATE_AT) ?? 21 * 60;
+  if (today === dayBefore) {
+    const catchUp = createdDay === today && stored != null && stored > night;
+    return { startTime: catchUp ? template.startTime : LABEL_UPDATE_AT };
+  }
+  if (today === template.anchorDate && !hasOpenRun) {
+    return { startTime: createdDay === today ? template.startTime : LABEL_UPDATE_AT };
+  }
+  return 'later';
 }
 
 export interface SavedLabel {

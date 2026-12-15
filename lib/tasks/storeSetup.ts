@@ -5,8 +5,8 @@ import { parseHHMM } from './time';
 
 /**
  * What a store tells us when it is set up: what kind of store it is, when it is open, and what its
- * shifts are. The starter tasks are then placed to fit: a "Morning" routine lands in the first shift, an
- * "end of shift" routine in the last, and nothing is scheduled while the store is closed.
+ * shifts are. A shift check or inspection reminds once, at the middle of its shift. One marked for
+ * every shift reminds at the middle of each shift. The close, the deposit, and monthly bills keep their own clock.
  * No people or phone numbers are collected here.
  */
 
@@ -304,6 +304,83 @@ const SHIFT_ANCHOR: Record<string, { which: 'first' | 'second' | 'last'; base: n
   Night: { which: 'last', base: 22 * 60 },
 };
 
+const SHIFT_ROLE: Record<string, 'first' | 'second' | 'last' | 'every'> = {
+  Morning: 'first',
+  'Second shift': 'second',
+  'End of shift': 'last',
+  Night: 'last',
+  'Every shift': 'every',
+};
+
+interface ShiftSpan {
+  name: string;
+  from: number;
+  until: number;
+}
+
+/** Each shift runs until the next one starts. The last one runs until closing, or through the night. */
+function shiftSpans(setup: StoreSetup): ShiftSpan[] {
+  const shifts = setup.shifts.map((s) => ({ name: s.name, from: parseHHMM(s.start) as number }));
+  const close = setup.open24h ? null : parseHHMM(setup.closesAt as string);
+  return shifts.map((shift, index) => {
+    const next = index + 1 < shifts.length ? shifts[index + 1].from : close !== null ? close : shifts[0].from + DAY;
+    const until = next <= shift.from ? next + DAY : next;
+    return { name: shift.name, from: shift.from, until };
+  });
+}
+
+function midpointHHMM(span: ShiftSpan): string {
+  return toHHMM(mod(span.from + Math.floor((span.until - span.from) / 2)));
+}
+
+/**
+ * Clock times for a shift check. "Every shift" is the middle of each shift.
+ * A saved task uses the shift name from setup ("Evening"); a starter task uses Morning / Night / Every shift.
+ */
+export function shiftReminderTimes(setup: StoreSetup, shiftLabel: string | null | undefined): string[] | null {
+  const label = shiftLabel?.trim();
+  if (!label) return null;
+  const spans = shiftSpans(setup);
+  if (spans.length === 0) return null;
+  const role = SHIFT_ROLE[label];
+  if (role === 'every') return spans.map(midpointHHMM);
+  if (role) {
+    const index = role === 'first' ? 0 : role === 'last' ? spans.length - 1 : Math.min(1, spans.length - 1);
+    return [midpointHHMM(spans[index])];
+  }
+  const named = spans.find((span) => span.name.toLowerCase() === label.toLowerCase());
+  return named ? [midpointHHMM(named)] : null;
+}
+
+function clockLabel(hhmm: string): string {
+  const mins = parseHHMM(hhmm) ?? 0;
+  const hour = Math.floor(mins / 60);
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${String(mins % 60).padStart(2, '0')}${hour >= 12 ? 'pm' : 'am'}`;
+}
+
+/** The clock the reminder actually uses, so the task list matches the shift. */
+export function shiftMiddleView(
+  setup: StoreSetup,
+  template: { shift: string | null; category: string; frequency: string; startTime: string; endTime: string | null; repeatEveryMinutes: number | null; daysOfWeek: number[] }
+): { startTime: string; endTime: null; repeatEveryMinutes: null; scheduleText: string } | null {
+  if (!usesShiftMiddle(template)) return null;
+  const mids = shiftReminderTimes(setup, template.shift);
+  if (!mids || mids.length === 0) return null;
+  const scheduleText = mids.length > 1
+    ? `${mids.map(clockLabel).join(', ')}, middle of each shift`
+    : describeSchedule({ ...template, startTime: mids[0], endTime: null, repeatEveryMinutes: null });
+  return { startTime: mids[0], endTime: null, repeatEveryMinutes: null, scheduleText };
+}
+
+/** Inspections and shift checks. Closes, deposits, bills, and one-day reminders keep their own time. */
+export function usesShiftMiddle(template: { shift: string | null; category: string; frequency: string }): boolean {
+  if (!template.shift) return false;
+  if (template.category === 'reports' || template.category === 'bills') return false;
+  if (template.frequency === 'monthly' || template.frequency === 'interval' || template.frequency === 'once') return false;
+  if (template.shift === 'Weekly' || template.shift === 'Monthly' || template.shift === 'Every 2 weeks') return false;
+  return true;
+}
+
 /** Keep a task away from the minutes right after opening and right before closing. */
 const EDGE = 30;
 
@@ -312,6 +389,8 @@ interface Placed {
   endTime: string | null;
   repeatEveryMinutes: number | null;
   shift: string | null;
+  /** Middle of each shift this task reminds on. One entry when it belongs to a single shift. */
+  midTimes: string[] | null;
 }
 
 function place(t: TaskTemplateInput, setup: StoreSetup): Placed {
@@ -325,8 +404,22 @@ function place(t: TaskTemplateInput, setup: StoreSetup): Placed {
   let newStart = start;
   let newEnd = end;
   let shiftName = t.shift;
+  let midTimes: string[] | null = null;
 
   const anchor = t.shift ? SHIFT_ANCHOR[t.shift] : undefined;
+  const mids = usesShiftMiddle(t) ? shiftReminderTimes(setup, t.shift) : null;
+  if (mids && mids.length > 0) {
+    const index = !anchor ? 0 : anchor.which === 'first' ? 0 : anchor.which === 'last' ? shifts.length - 1 : Math.min(1, shifts.length - 1);
+    shiftName = t.shift === 'Every shift' ? 'Every shift' : setup.shifts[index].name;
+    return {
+      startTime: mids[0],
+      endTime: null,
+      repeatEveryMinutes: null,
+      shift: shiftName,
+      midTimes: mids,
+    };
+  }
+
   if (anchor) {
     const index = anchor.which === 'first' ? 0 : anchor.which === 'last' ? shifts.length - 1 : Math.min(1, shifts.length - 1);
     const from = shifts[index];
@@ -359,6 +452,7 @@ function place(t: TaskTemplateInput, setup: StoreSetup): Placed {
     endTime: newEnd === null ? null : toHHMM(newEnd),
     repeatEveryMinutes: newEnd === null ? null : t.repeatEveryMinutes,
     shift: shiftName,
+    midTimes,
   };
 }
 
@@ -416,7 +510,11 @@ export function suggestTasks(setup: StoreSetup, presets: TaskPreset[] = presetsF
     .filter((p) => !p.requires || has.has(p.requires))
     .map((p) => {
       const placed = place(p.template, setup);
-      const template = TaskTemplateInputSchema.parse({ ...p.template, ...placed });
+      const { midTimes, ...fields } = placed;
+      const template = TaskTemplateInputSchema.parse({ ...p.template, ...fields });
+      const scheduleText = midTimes && midTimes.length > 1
+        ? `${midTimes.map(clockLabel).join(', ')}, middle of each shift`
+        : describeSchedule(template);
       const bucket = bucketFor(p);
       return {
         presetId: p.id,
@@ -427,7 +525,7 @@ export function suggestTasks(setup: StoreSetup, presets: TaskPreset[] = presetsF
         source: p.source,
         recommended: isRecommended(p, setup),
         template,
-        scheduleText: describeSchedule(template),
+        scheduleText,
       };
     });
 }

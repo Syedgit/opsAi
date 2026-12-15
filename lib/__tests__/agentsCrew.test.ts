@@ -90,6 +90,7 @@ describe('agent routing tags', () => {
   it('maps WhatsApp paths to crew agents', () => {
     expect(agentForWhatsAppPath('ai_chat')).toBe('books');
     expect(agentForWhatsAppPath('task_evidence')).toBe('staff');
+    expect(agentForWhatsAppPath('order_chat')).toBe('finance');
     expect(agentForWhatsAppPath('rules', ClassificationType.STORE_SALES)).toBe('close');
     expect(agentForWhatsAppPath('rules', ClassificationType.INVOICE_EXPENSE)).toBe('finance');
     expect(agentForWhatsAppPath('command')).toBe('supervisor');

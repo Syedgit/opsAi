@@ -185,19 +185,16 @@ describe('labelReminderPlan', () => {
   const today = '2026-12-08';
   const morning = new Date('2026-12-08T13:00:00Z');
 
-  it('reminds 4 hours before the expiration clock', () => {
-    expect(labelReminderPlan({ expiresOn: '2026-12-08', expiresAt: '19:33' }, today, morning, 'America/New_York')).toEqual({
-      startTime: '15:33',
-      line: 'Reminder at 3:33pm, 4 hours before it expires.',
-    });
+  it('reminds at 9:00pm the night before, so the label can be updated', () => {
     expect(labelReminderPlan({ expiresOn: '2026-12-11', expiresAt: '15:38' }, today, morning, 'America/New_York')).toEqual({
-      startTime: '11:38',
-      line: 'Reminder at 11:38am, 4 hours before it expires.',
+      startTime: '21:00',
+      line: 'Reminder Dec 10 at 9:00pm, the night before, so you can update it.',
     });
     expect(labelReminderPlan({ expiresOn: '2026-12-22', expiresAt: null }, today, morning, 'America/New_York')).toEqual({
-      startTime: '15:00',
-      line: 'Reminder at 3:00pm, 4 hours before it expires.',
+      startTime: '21:00',
+      line: 'Reminder Dec 21 at 9:00pm, the night before, so you can update it.',
     });
+    expect(labelReminderPlan({ expiresOn: '2026-12-08', expiresAt: '19:33' }, today, morning, 'America/New_York').line).toMatch(/expires today/);
   });
 });
 

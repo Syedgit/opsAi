@@ -5,6 +5,7 @@
 
 import { z } from 'zod';
 import type { StoreAgentId } from './crew';
+import { localDateString } from '../tasks/time';
 import { parseStandingDayHint, parseYtdRange } from './dayHint';
 export { parseYtdRange } from './dayHint';
 import { applyLastAskToPlan, type LastAskState } from './lastAsk';
@@ -140,13 +141,49 @@ export function wantsTillPaidOutAsk(q: string): boolean {
   return /\bpaid[-\s]?outs?\b|\bpayouts?\b|\blast\s+paid\s+out\b/.test(q);
 }
 
-/** Named calendar month other than “this month” — loaders only do current week/month windows. */
+const MONTH_NAMES = [
+  'january',
+  'february',
+  'march',
+  'april',
+  'may',
+  'june',
+  'july',
+  'august',
+  'september',
+  'october',
+  'november',
+  'december',
+];
+
+/** Named calendar month other than “this month”. */
 export function wantsNamedPastMonthAsk(q: string): boolean {
   return (
-    /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/.test(q) &&
+    MONTH_NAMES.some((month) => new RegExp(`\\b${month}\\b`).test(q)) &&
     !/\bthis\s+month\b/.test(q) &&
     !/\bso\s+far\b/.test(q)
   );
+}
+
+/** November on Dec 9 is Nov 1–30. December on Dec 9 is Dec 1 through today. */
+export function namedMonthRange(
+  question: string,
+  now: Date = new Date(),
+  timeZone = 'America/New_York'
+): { from: string; to: string } | null {
+  const q = question.toLowerCase();
+  const index = MONTH_NAMES.findIndex((month) => new RegExp(`\\b${month}\\b`).test(q));
+  if (index < 0) return null;
+  const today = localDateString(now, timeZone);
+  const todayYear = Number(today.slice(0, 4));
+  const todayMonth = Number(today.slice(5, 7)) - 1;
+  const year = index > todayMonth ? todayYear - 1 : todayYear;
+  const month = String(index + 1).padStart(2, '0');
+  const from = `${year}-${month}-01`;
+  const lastDay = new Date(Date.UTC(year, index + 1, 0)).getUTCDate();
+  let to = `${year}-${month}-${String(lastDay).padStart(2, '0')}`;
+  if (from <= today && to > today) to = today;
+  return { from, to };
 }
 
 /** Owner asking how a vendor was paid (cash/card) — standing tender is NOT the answer. */
@@ -246,6 +283,8 @@ function standingSlotsFromAsk(
 ): ToolSlots {
   const ytd = parseYtdRange(question);
   if (ytd) return { period: 'custom', from: ytd.from, to: ytd.to, vendor: null, status: null };
+  const named = namedMonthRange(question);
+  if (named) return { period: 'custom', from: named.from, to: named.to, vendor: null, status: null };
   const day = parseStandingDayHint(question);
   if (day) return { period: 'custom', from: day, to: day, vendor: null, status: null };
   const prior = history
@@ -301,8 +340,10 @@ export function demoteNotAiChatForAskChannel(
   channel: 'web' | 'whatsapp' = 'web'
 ): SupervisorRoute {
   if (route.toolId !== 'not_ai_chat' && route.clarity !== 'not_ai_chat') return route;
+  const asking = /^(how|what|when|where|why|who|which|can|could|show|tell|list)\b/i.test(question.trim());
   const looksLikeCapture =
-    /\d/.test(question) || /\$/.test(question) || /^(ok|fix|done)\b/i.test(question.trim());
+    !asking &&
+    (/\d/.test(question) || /\$/.test(question) || /^(ok|fix|done)\b/i.test(question.trim()));
   if (channel === 'whatsapp' && looksLikeCapture) return route;
   return {
     agentId: 'books',
@@ -421,14 +462,6 @@ export function planFromKeywords(question: string, history: ChatTurn[] = []): As
     return {
       clarity: 'clarify',
       ask: 'Do you mean a till paid-out from a close, or the last vendor invoice we paid?',
-      steps: [{ toolId: 'clarify', slots: {}, purpose: 'clarify' }],
-    };
-  }
-
-  if (wantsNamedPastMonthAsk(q) && !/this\s+(week|month)/.test(q)) {
-    return {
-      clarity: 'clarify',
-      ask: 'I can show this week or this calendar month so far. Which one do you want?',
       steps: [{ toolId: 'clarify', slots: {}, purpose: 'clarify' }],
     };
   }
@@ -881,6 +914,8 @@ export function enrichToolSlots(question: string, toolId: CrewToolId, slots: Too
   if (slots.from && slots.to) return slots;
   const ytd = parseYtdRange(question);
   if (ytd) return { ...slots, period: 'custom', from: ytd.from, to: ytd.to };
+  const named = namedMonthRange(question);
+  if (named) return { ...slots, period: 'custom', from: named.from, to: named.to };
   const day = parseStandingDayHint(question);
   if (!day) return slots;
   return { ...slots, period: 'custom', from: day, to: day };

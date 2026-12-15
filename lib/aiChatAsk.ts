@@ -705,7 +705,7 @@ export async function answerAiChatQuestion(
       env: options.env,
       client: options.agentClient,
     });
-    if (agent?.kind === 'skip') {
+    if (agent?.kind === 'skip' && !looksLikeAiChatQuestion(question)) {
       return { answer: '', skipped: true, agentId: 'supervisor', agent: AGENT_DISPLAY.supervisor, toolId: 'not_ai_chat', lastAsk: lastAskIn };
     }
     if (agent?.kind === 'answer') {

@@ -21,8 +21,9 @@
     <link rel="apple-touch-startup-image" href="/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="stylesheet" href="/app-shell.css?v=4">
-    <link rel="stylesheet" href="/app-ui.css?v=3">
+    <link rel="stylesheet" href="/app-ui.css?v=6">
     <script src="/app-shell.js?v=19"></script>
+    <script src="/close-scene.js?v=2"></script>
     <title>Set up your business - opsAi</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -325,12 +326,14 @@
         <div id="samplesPanel" class="step-panel">
             <div class="auth-header">
                 <h1 id="samplesTitle">How do you send the day’s numbers?</h1>
-                <p id="samplesIntro">Paste a real WhatsApp message (or what a POS screenshot says). Set the vendors you order from so a photo or “need 10 Marlboro” comes back as a list to confirm.</p>
+                <p id="samplesIntro">Paste a message you already send, or what a photo of the day says. A vendor list or “need 10 of the usual” comes back as a list to confirm.</p>
             </div>
+            <div class="close-scene center" id="samplesScene" data-close-scene></div>
+            <p class="close-caption" style="text-align:center">A photo comes back as a draft. Reply OK before it is saved.</p>
             <div class="error-message" id="samplesError"></div>
             <div class="form-group" id="vendorBlock">
                 <label>Vendors you order from</label>
-                <div class="help-text" style="margin-bottom: 8px;">HLA for cigarettes, ABC for drinks, RPS for auto — change the names to yours. When someone sends an order photo or a typed list, opsAi reads the items and asks you to confirm the vendor.</div>
+                <div class="help-text" style="margin-bottom: 8px;">Name the suppliers you order from. When someone sends a photo or a typed list, opsAi reads the items and asks you to confirm the vendor.</div>
                 <div id="vendorRows"></div>
                 <button type="button" class="small-btn" id="addVendorBtn" style="margin-top: 4px;">+ Add vendor</button>
             </div>
@@ -405,6 +408,8 @@
                 <div class="done-face" id="doneFace" aria-hidden="true"></div>
                 <h1 id="doneTitle">Your business is ready</h1>
                 <p class="done-lead" id="doneLead"></p>
+                <div class="close-scene center" id="doneScene" data-close-scene></div>
+                <p class="close-caption" style="text-align:center">Send the day’s numbers. They come back like this. Reply OK to save.</p>
                 <div class="done-pills" id="donePills"></div>
                 <div class="done-actions" id="doneActions"></div>
             </div>
@@ -470,6 +475,8 @@
 
         function showPanel(id) {
             document.querySelectorAll('.step-panel').forEach(function (p) { p.classList.toggle('active', p.id === id); });
+            var scene = document.querySelector('#' + id + ' [data-close-scene]');
+            if (scene && window.opsCloseScene) window.opsCloseScene(scene);
             document.querySelector('.auth-container').classList.toggle(
                 'wide',
                 id === 'tasksPanel' || id === 'samplesPanel' || id === 'toolsPanel'
@@ -551,12 +558,7 @@
             { id: 'dairy', label: 'Dairy' },
             { id: 'other', label: 'Other' },
         ];
-        const SUGGESTED_VENDORS = [
-            { name: 'HLA', category: 'cigarettes' },
-            { name: 'ABC', category: 'drinks' },
-            { name: 'RPS', category: 'auto' },
-        ];
-        let vendorDraft = SUGGESTED_VENDORS.map(function (v) { return { name: v.name, category: v.category }; });
+        let vendorDraft = [];
 
         function categoryOptions(selected) {
             return VENDOR_CATEGORIES.map(function (c) {
@@ -567,10 +569,10 @@
         function renderVendors() {
             const el = document.getElementById('vendorRows');
             el.innerHTML = vendorDraft.map(function (v, i) {
-                return '<div class="vendor-row"><input type="text" maxlength="40" placeholder="HLA" data-vendor="' + i + '" data-field="name" value="' + esc(v.name) + '">' +
+                return '<div class="vendor-row"><input type="text" maxlength="40" placeholder="Supplier" data-vendor="' + i + '" data-field="name" value="' + esc(v.name) + '">' +
                     '<select data-vendor="' + i + '" data-field="category">' + categoryOptions(v.category) + '</select>' +
                     '<button type="button" class="small-btn" data-remove-vendor="' + i + '">Remove</button></div>';
-            }).join('') || '<div class="help-text">No vendors yet. Add HLA, ABC, RPS or your own names.</div>';
+            }).join('') || '<div class="help-text">No vendors yet. Add the suppliers this business orders from.</div>';
         }
 
         function showSamplesStep(mods) {

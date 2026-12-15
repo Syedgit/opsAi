@@ -15,14 +15,14 @@ describe('admin task summaries', () => {
     expect(templateCadence({ id: 'd', frequency: 'interval', daysOfWeek: [] })).toBe('weekly');
   });
 
-  it('sends daily after 8pm and weekly on Sunday after 8pm', () => {
-    expect(shouldSendDailyAdminSummary('2026-11-17', 19 * 60 + 59)).toBe(false);
-    expect(shouldSendDailyAdminSummary('2026-11-17', 20 * 60)).toBe(true);
+  it('sends the finished list after 8am and the weekly note on Sunday after 8pm', () => {
+    expect(shouldSendDailyAdminSummary(8 * 60 - 1)).toBe(false);
+    expect(shouldSendDailyAdminSummary(8 * 60)).toBe(true);
     expect(shouldSendWeeklyAdminSummary('2026-11-15', 20 * 60)).toBe(true); // Sunday
     expect(shouldSendWeeklyAdminSummary('2026-11-16', 20 * 60)).toBe(false); // Monday
   });
 
-  it('builds a brief summary with open and missed titles', () => {
+  it('names every task that was finished and counts what is still open', () => {
     const text = formatAdminTaskSummary({
       storeName: 'Rockaway',
       cadence: 'daily',
@@ -33,10 +33,10 @@ describe('admin task summaries', () => {
         { title: 'Sanitizer', status: 'MISSED', localDate: '2026-11-17', templateId: 't3' },
       ],
     });
-    expect(text).toContain('Rockaway · daily tasks · 2026-11-17');
-    expect(text).toContain('1 done · 1 open · 1 missed');
-    expect(text).toContain('Open: Lock up');
-    expect(text).toContain('Missed: Sanitizer');
+    expect(text).toContain('Rockaway · finished 2026-11-17');
+    expect(text).toContain('• Milk labels');
+    expect(text).toContain('1 still open · 1 missed');
+    expect(text).not.toContain('Lock up');
   });
 
   it('returns null when there is nothing to report', () => {

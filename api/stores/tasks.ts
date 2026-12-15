@@ -16,6 +16,7 @@ import {
   readStoredSetup,
   storeTypeOptions,
   suggestTasks,
+  shiftMiddleView,
   type StoreType,
 } from '../../lib/tasks/storeSetup';
 import { dashboardModules } from '../../lib/businessProfile';
@@ -391,7 +392,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         res.status(200).json({
           success: true, storeName: store.storeName, canEdit, prediction, generatedAt: now,
           timeZone,
-          templates: templates.map(templateView),
+          templates: templates.map((t) => ({ ...templateView(t), ...(setup ? shiftMiddleView(setup, t) : null) })),
           presets: reportPresets.map((p) => ({
             presetId: p.id,
             ...p.template,
@@ -421,7 +422,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         people,
         delivery,
         today,
-        templates: templates.map(templateView),
+        templates: templates.map((t) => ({ ...templateView(t), ...(setup ? shiftMiddleView(setup, t) : null) })),
         runs: todayRuns.map((r) => ({
           id: r.id, title: r.title, category: r.category, evidence: r.evidence, points: r.points, dueAt: r.dueAt, code: r.code,
           status: r.status, completedAt: r.completedAt, evidenceType: r.evidenceType, evidenceText: r.evidenceText,
@@ -430,11 +431,14 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         })),
         scoreToday: scoreRuns(recent.filter((r) => r.localDate === today), now),
         scoreWeek: scoreRuns(recent, now),
-        presets: presetsForStore(setup?.storeType ?? null).map((p) => ({
-          id: p.id, group: p.group, bucket: bucketFor(p), source: p.source, requires: p.requires ?? null, title: p.template.title, scheduleText: describeSchedule(p.template),
-          category: p.template.category, standardId: p.template.standardId, criticality: p.template.criticality, points: p.template.points,
-          alreadyOnStore: presetIsOnStore(p, templates),
-        })),
+        presets: presetsForStore(setup?.storeType ?? null).map((p) => {
+          const placed = setup ? suggestTasks(setup, [p])[0] : null;
+          return {
+            id: p.id, group: p.group, bucket: bucketFor(p), source: p.source, requires: p.requires ?? null, title: p.template.title, scheduleText: placed?.scheduleText ?? describeSchedule(p.template),
+            category: p.template.category, standardId: p.template.standardId, criticality: p.template.criticality, points: p.template.points,
+            alreadyOnStore: presetIsOnStore(p, templates),
+          };
+        }),
         features: Object.entries(STORE_FEATURE_LABEL).map(([id, label]) => ({ id, label })),
         setup,
         modules: dashboardModules(setup?.storeType ?? null, setup?.fuel, setup?.priorities),
@@ -1065,7 +1069,8 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       for (const preset of presets) {
         const found = preset as NonNullable<typeof preset>;
         if (presetIsOnStore(found, existingRows)) continue;
-        const t = found.template;
+        const placed = setup ? suggestTasks(setup, [found])[0] : null;
+        const t = placed?.template ?? found.template;
         await prisma.taskTemplate.create({ data: { ...withAnchor(t, localDateString(new Date(), timeZone)), storeId } });
         existingRows.push({ title: t.title, standardId: t.standardId ?? null });
         added += 1;

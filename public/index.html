@@ -3,1490 +3,602 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#111111">
+    <meta name="theme-color" content="#07111f">
     <meta name="color-scheme" content="light">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="opsAi">
-    <meta name="format-detection" content="telephone=no">
+    <meta name="description" content="OpsAI captures sales, invoices, expenses, and daily work. You confirm the record. Ask about it in the app or on WhatsApp.">
+    <meta property="og:title" content="OpsAI — Your business. Intelligently managed.">
+    <meta property="og:description" content="Run your business. Let AI handle the busywork. Sales, invoices, tasks, and insights in one platform.">
+    <meta property="og:type" content="website">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/icon-180.png">
     <link rel="icon" type="image/png" href="/icon-192.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/app-shell.css?v=3">
     <script src="/app-shell.js?v=2"></script>
-    <title>opsAi — Stop chasing daily reports</title>
-    <meta name="description" content="opsAi turns WhatsApp closes and invoices into clear business numbers. See standing, open bills, and what needs a follow-up — without chasing daily reports.">
+    <title>OpsAI — Your business. Intelligently managed.</title>
+    <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpsAI","applicationCategory":"BusinessApplication","operatingSystem":"Web","offers":{"@type":"AggregateOffer","lowPrice":"25","highPrice":"79","priceCurrency":"USD"}}
+    </script>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
         :root {
-            --primary: #166534;
-            --primary-dark: #14532d;
-            --secondary: #0f172a;
-            --text: #0f172a;
-            --text-light: #64748b;
-            --bg: #f4f6f8;
-            --bg-light: #eef2f6;
-            --card: #ffffff;
-            --border: #e2e8f0;
+            --navy: #07111f;
+            --navy-2: #0e1b2e;
+            --ink: #0f172a;
+            --muted: #64748b;
+            --line: #e2e8f0;
+            --emerald: #059669;
+            --emerald-2: #047857;
+            --mint: #6ee7b7;
+            --card: #fff;
+            --bg: #f6f7f4;
         }
-        
+        html { scroll-behavior: smooth; }
+        section { scroll-margin-top: 64px; }
         body {
             font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif;
-            color: var(--text);
+            color: var(--ink);
             background: var(--bg);
-            line-height: 1.6;
-            overflow-x: hidden;
+            line-height: 1.55;
             font-size: 16px;
             letter-spacing: -0.011em;
+            padding-top: 60px;
         }
-        
-        /* Navigation */
+        a:focus-visible, button:focus-visible, summary:focus-visible {
+            outline: 2px solid var(--mint);
+            outline-offset: 3px;
+        }
+        .skip { position: absolute; left: 12px; top: -40px; background: #fff; padding: 8px 12px; z-index: 30; border-radius: 8px; }
+        .skip:focus { top: 8px; }
+        .wrap { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
         nav {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            background: rgba(244, 246, 248, 0.92);
-            backdrop-filter: blur(16px);
-            padding: 14px 28px;
-            padding-top: max(14px, env(safe-area-inset-top));
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            z-index: 1000;
-            border-bottom: 1px solid rgba(28, 25, 23, 0.06);
+            position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+            display: flex; align-items: center; justify-content: space-between; gap: 16px;
+            padding: 10px 22px; padding-top: max(10px, env(safe-area-inset-top));
+            background: rgba(7, 17, 31, 0.94); backdrop-filter: blur(14px);
+            border-bottom: 1px solid rgba(255,255,255,0.06);
         }
-        
-        .logo {
-            display: block;
-            line-height: 0;
-            cursor: pointer;
-            transition: opacity 0.2s;
+        .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: #fff; }
+        .brand-mark { width: 34px; height: 34px; border-radius: 9px; overflow: hidden; background: #fff; flex: none; }
+        .brand-mark img { height: 34px; width: auto; max-width: none; }
+        .brand-name { font-weight: 700; font-size: 20px; letter-spacing: -0.04em; }
+        .brand small { display: block; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; color: #94a3b8; text-transform: uppercase; }
+        .nav-links, .nav-links span { display: flex; align-items: center; gap: 16px; }
+        .nav-links a { color: #e2e8f0; text-decoration: none; font-weight: 600; font-size: 14px; }
+        .nav-links a:hover { color: #fff; }
+        .nav-more { display: none; color: #fff; }
+        .nav-more summary { cursor: pointer; font-weight: 650; list-style: none; }
+        .nav-more summary::-webkit-details-marker { display: none; }
+        .nav-more a { display: block; color: var(--ink); text-decoration: none; padding: 8px 0; font-weight: 600; }
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            text-decoration: none; font-weight: 700; font-size: 15px;
+            border-radius: 999px; padding: 11px 18px; border: 1px solid transparent;
         }
-        .logo img {
-            height: 42px;
-            width: auto;
-            max-width: min(240px, 52vw);
-        }
-        .logo:hover, nav a:hover .logo {
-            opacity: 0.85;
-        }
-        
-        .nav-links {
-            display: flex;
-            gap: 30px;
-            align-items: center;
-        }
-
-        .nav-links span {
-            display: flex;
-            gap: 20px;
-            align-items: center;
-        }
-        
-        .nav-links a {
-            color: var(--text);
-            text-decoration: none;
-            font-weight: 550;
-            font-size: 14.5px;
-            transition: color 0.2s;
-        }
-        
-        .nav-links a:hover {
-            color: var(--primary);
-        }
-
-        .nav-links a.btn-primary,
-        a.btn-primary {
-            color: #ffffff;
-        }
-
-        .nav-links a.btn-primary:hover,
-        a.btn-primary:hover {
-            color: #ffffff;
-        }
-        
-        .btn-primary {
-            background: var(--primary);
-            color: #ffffff;
-            padding: 13px 26px;
-            border-radius: 999px;
-            text-decoration: none;
-            font-weight: 600;
-            font-size: 15px;
-            letter-spacing: -0.01em;
-            transition: background 0.2s, transform 0.2s;
-            border: none;
-            cursor: pointer;
-            display: inline-block;
-        }
-        
-        .btn-primary:hover {
-            background: var(--primary-dark);
-            transform: translateY(-1px);
-        }
-        
-        .btn-secondary {
-            background: transparent;
-            color: var(--text);
-            padding: 12px 26px;
-            border-radius: 999px;
-            text-decoration: none;
-            font-weight: 600;
-            font-size: 15px;
-            transition: background 0.2s, border-color 0.2s;
-            border: 1px solid #cbd5e1;
-            cursor: pointer;
-            display: inline-block;
-        }
-        
-        .btn-secondary:hover {
-            background: #fff;
-            border-color: var(--text);
-        }
-        
-        /* Hero Section */
+        .btn-go { background: var(--emerald); color: #fff; }
+        .btn-go:hover { background: var(--emerald-2); color: #fff; }
+        .btn-ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,0.28); }
+        .btn-ghost:hover { background: rgba(255,255,255,0.06); }
+        .btn-ink { background: var(--navy); color: #fff; }
+        .nav-links a.btn-go { color: #fff; }
         .hero {
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
             background:
-                radial-gradient(900px 420px at 50% -10%, rgba(15, 110, 86, 0.08), transparent 70%),
-                var(--bg);
-            padding: 140px 40px 88px;
-            position: relative;
-            overflow: hidden;
-        }
-        
-        .hero-content {
-            max-width: 1120px;
-            width: 100%;
-            position: relative;
-            z-index: 1;
-        }
-
-        .hero-layout {
-            display: grid;
-            grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.95fr);
-            gap: 48px;
-            align-items: center;
-        }
-
-        .hero-copy { text-align: left; }
-
-        .hero-copy .subtitle {
-            margin-left: 0;
-            margin-right: 0;
-        }
-
-        .hero-copy .hero-cta { justify-content: flex-start; }
-        
-        .hero h1 {
-            font-size: clamp(40px, 6.4vw, 68px);
-            font-weight: 600;
-            line-height: 1.05;
-            letter-spacing: -0.045em;
-            margin-bottom: 22px;
-            color: var(--text);
-        }
-        
-        .hero .subtitle {
-            font-size: clamp(18px, 2.2vw, 22px);
-            font-weight: 450;
-            color: var(--text-light);
-            margin-bottom: 36px;
-            max-width: 680px;
-            margin-left: auto;
-            margin-right: auto;
-            line-height: 1.55;
-        }
-        
-        .hero-cta {
-            display: flex;
-            gap: 20px;
-            justify-content: center;
-            flex-wrap: wrap;
-            margin-top: 40px;
-        }
-        
-        .hero-stats {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 40px;
-            margin-top: 80px;
-            max-width: 900px;
-            margin-left: auto;
-            margin-right: auto;
-        }
-        
-        .stat-item {
-            text-align: center;
-        }
-        
-        .stat-number {
-            font-size: 32px;
-            font-weight: 650;
-            letter-spacing: -0.04em;
-            color: var(--text);
-        }
-        
-        .stat-label {
-            color: var(--text-light);
-            font-size: 16px;
-            margin-top: 8px;
-        }
-        
-        /* Problem Section */
-        .problem {
-            padding: 100px 40px;
-            background: var(--bg-light);
-        }
-        
-        .section-container {
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-        
-        .section-title {
-            font-size: clamp(32px, 4.4vw, 48px);
-            font-weight: 600;
-            letter-spacing: -0.04em;
-            line-height: 1.12;
-            text-align: center;
-            margin-bottom: 16px;
-            color: var(--text);
-        }
-        
-        .section-subtitle {
-            font-size: 20px;
-            color: var(--text-light);
-            text-align: center;
-            max-width: 700px;
-            margin: 0 auto 60px;
-        }
-        
-        .problem-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 30px;
-            margin-top: 60px;
-        }
-        
-        .problem-card {
-            background: var(--card);
-            padding: 32px 28px;
-            border-radius: 22px;
-            border: 1px solid var(--border);
-            box-shadow: 0 10px 30px rgba(28, 25, 23, 0.04);
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-        
-        .problem-card:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 16px 36px rgba(28, 25, 23, 0.07);
-        }
-        
-        .problem-icon {
-            font-size: 48px;
-            margin-bottom: 20px;
-        }
-        
-        .problem-card h3 {
-            font-size: 24px;
-            margin-bottom: 12px;
-            color: var(--text);
-        }
-        
-        .problem-card p {
-            color: var(--text-light);
-            line-height: 1.7;
-        }
-        
-        /* Solution Section */
-        .solution {
-            padding: 100px 40px;
-            background: var(--bg);
-        }
-        
-        .features-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-            gap: 40px;
-            margin-top: 60px;
-        }
-        
-        .feature-card {
-            padding: 32px 28px;
-            border-radius: 22px;
-            background: var(--card);
-            border: 1px solid var(--border);
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-        
-        .feature-card:hover {
-            box-shadow: 0 16px 36px rgba(28, 25, 23, 0.07);
-            transform: translateY(-3px);
-        }
-        
-        .feature-icon {
-            width: 52px;
-            height: 52px;
-            background: #ecfdf5;
-            border-radius: 14px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 26px;
-            margin-bottom: 20px;
-        }
-        
-        .feature-card h3 {
-            font-size: 24px;
-            margin-bottom: 12px;
-            color: var(--text);
-        }
-        
-        .feature-card p {
-            color: var(--text-light);
-            line-height: 1.7;
-        }
-        
-        /* How It Works */
-        .how-it-works {
-            padding: 100px 40px;
-            background: #0f172a;
-            color: #ffffff;
-        }
-        
-        .how-it-works .section-title,
-        .how-it-works .section-subtitle {
-            color: white;
-        }
-        
-        .steps {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 40px;
-            margin-top: 60px;
-        }
-        
-        .step {
-            text-align: center;
-            position: relative;
-        }
-        
-        .step-number {
-            width: 48px;
-            height: 48px;
-            background: #ffffff;
-            color: #166534;
-            border-radius: 14px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 18px;
-            font-weight: 700;
-            margin: 0 auto 18px;
-        }
-        
-        .step h3 {
-            font-size: 22px;
-            margin-bottom: 12px;
-        }
-        
-        .step p {
-            opacity: 0.9;
-            line-height: 1.7;
-        }
-        
-        /* Benefits Section */
-        .benefits {
-            padding: 100px 40px;
-            background: var(--bg-light);
-        }
-        
-        .benefits-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 30px;
-            margin-top: 60px;
-        }
-        
-        .benefit-item {
-            display: flex;
-            gap: 20px;
-            align-items: flex-start;
-        }
-        
-        .benefit-icon {
-            font-size: 32px;
-            flex-shrink: 0;
-        }
-        
-        .benefit-content h3 {
-            font-size: 20px;
-            margin-bottom: 8px;
-            color: var(--text);
-        }
-        
-        .benefit-content p {
-            color: var(--text-light);
-            line-height: 1.7;
-        }
-        
-        /* CTA Section */
-        .cta-section {
-            padding: 100px 40px;
-            background: var(--bg);
-            color: var(--text);
-            text-align: center;
-        }
-        
-        .cta-section h2 {
-            font-size: clamp(32px, 4.4vw, 48px);
-            font-weight: 600;
-            letter-spacing: -0.04em;
-            margin-bottom: 16px;
-        }
-        
-        .cta-section p {
-            font-size: 18px;
-            margin-bottom: 32px;
-            color: var(--text-light);
-        }
-        
-        /* Footer */
-        footer {
-            background: var(--text);
-            color: white;
-            padding: 60px 40px 30px;
-        }
-        
-        .footer-content {
-            max-width: 1200px;
-            margin: 0 auto;
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 40px;
-            margin-bottom: 40px;
-        }
-        
-        .footer-section h4 {
-            margin-bottom: 20px;
-            font-size: 18px;
-        }
-        
-        .footer-section a {
-            display: block;
-            color: rgba(255, 255, 255, 0.7);
-            text-decoration: none;
-            margin-bottom: 12px;
-            transition: color 0.3s;
-        }
-        
-        .footer-section a:hover {
-            color: white;
-        }
-        
-        .footer-bottom {
-            text-align: center;
-            padding-top: 30px;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-            color: rgba(255, 255, 255, 0.6);
-        }
-        
-        /* Responsive */
-        @media (max-width: 1024px) {
-            .hero-stats {
-                grid-template-columns: repeat(3, 1fr);
-                gap: 30px;
-            }
-            
-            .problem-grid, .features-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
-            
-            .steps {
-                grid-template-columns: repeat(2, 1fr);
-            }
-        }
-        
-        @media (max-width: 768px) {
-            nav {
-                padding: 15px 20px;
-                flex-wrap: wrap;
-            }
-            
-            .nav-links {
-                gap: 10px;
-                font-size: 14px;
-                flex-wrap: wrap;
-            }
-            
-            .nav-links > a {
-                display: none;
-            }
-            
-            .btn-primary {
-                padding: 10px 20px;
-                font-size: 14px;
-            }
-            
-            .hero {
-                padding: 100px 20px 60px;
-            }
-            
-            .hero h1 {
-                font-size: 36px;
-            }
-            
-            .hero .subtitle {
-                font-size: 18px;
-            }
-            
-            .hero-cta {
-                flex-direction: column;
-                gap: 15px;
-            }
-            
-            .hero-layout {
-                grid-template-columns: 1fr;
-                gap: 28px;
-            }
-
-            .hero-copy { text-align: center; }
-
-            .hero-copy .subtitle {
-                margin-left: auto;
-                margin-right: auto;
-            }
-
-            .hero-copy .hero-cta { justify-content: center; }
-
-            .hero-cta a {
-                width: 100%;
-                text-align: center;
-            }
-
-            .stage { height: 460px; }
-            .chip { display: none; }
-            .phone { top: 48px; height: 360px; }
-            
-            .hero-stats {
-                grid-template-columns: 1fr;
-                gap: 20px;
-                margin-top: 40px;
-            }
-            
-            .problem, .solution, .how-it-works, .benefits, .cta-section {
-                padding: 60px 20px;
-            }
-            
-            .problem-grid, .features-grid {
-                grid-template-columns: 1fr;
-                gap: 20px;
-            }
-            
-            .steps {
-                grid-template-columns: 1fr;
-                gap: 30px;
-            }
-            
-            .benefits-grid {
-                grid-template-columns: 1fr;
-            }
-            
-            .footer-content {
-                grid-template-columns: 1fr;
-                gap: 30px;
-            }
-        }
-        
-        @media (max-width: 480px) {
-            nav {
-                padding: 12px 15px;
-            }
-            
-            .logo img {
-                height: 32px;
-            }
-            
-            .hero h1 {
-                font-size: 28px;
-                line-height: 1.2;
-            }
-            
-            .hero .subtitle {
-                font-size: 16px;
-            }
-            
-            .section-title {
-                font-size: 28px;
-            }
-            
-            .section-subtitle {
-                font-size: 16px;
-            }
-            
-            .problem-card, .feature-card {
-                padding: 30px 20px;
-            }
-            
-            .stat-number {
-                font-size: 36px;
-            }
-            
-            .cta-section h2 {
-                font-size: 28px;
-            }
-            
-            .cta-section p {
-                font-size: 16px;
-            }
-        }
-        
-        /* Touch-friendly buttons on mobile */
-        @media (hover: none) and (pointer: coarse) {
-            .btn-primary, .btn-secondary {
-                min-height: 44px;
-                padding: 14px 28px;
-            }
-            
-            .nav-links a {
-                min-height: 44px;
-                display: flex;
-                align-items: center;
-            }
-        }
-        
-        /* Animations */
-        @keyframes fadeInUp {
-            from {
-                opacity: 0;
-                transform: translateY(30px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-        
-        .fade-in-up {
-            animation: fadeInUp 0.6s ease-out;
-        }
-
-        .stage {
-            position: relative;
-            height: 540px;
-            border-radius: 28px;
-            overflow: hidden;
-            background: #0f172a;
-            box-shadow: 0 28px 70px rgba(15, 23, 42, 0.22);
-        }
-
-        .stage-scene {
-            position: absolute;
-            inset: 0;
-            background:
-                radial-gradient(420px 200px at 72% 18%, rgba(251, 191, 36, 0.45), transparent 70%),
-                linear-gradient(180deg, #1e293b 0%, #334155 46%, #14532d 100%);
-        }
-
-        .awning {
-            position: absolute;
-            top: 28px;
-            left: 7%;
-            right: 7%;
-            height: 22px;
-            border-radius: 6px 6px 0 0;
-            background: repeating-linear-gradient(90deg, #166534 0 26px, #f8fafc 26px 38px);
-            box-shadow: 0 8px 0 #0f172a;
-        }
-
-        .cooler {
-            position: absolute;
-            left: 18px;
-            bottom: 72px;
-            width: 54px;
-            height: 120px;
-            border-radius: 8px;
-            background: linear-gradient(180deg, rgba(186, 230, 253, 0.85), rgba(14, 165, 233, 0.55));
-            border: 2px solid rgba(255, 255, 255, 0.45);
-        }
-
-        .cooler span {
-            display: block;
-            height: 22px;
-            margin: 8px 6px;
-            border-radius: 4px;
-            background: rgba(255, 255, 255, 0.55);
-        }
-
-        .counter {
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            height: 72px;
-            background: linear-gradient(180deg, #e7e5e4, #a8a29e);
-        }
-
-        .phone {
-            position: absolute;
-            width: 214px;
-            height: 390px;
-            left: 50%;
-            top: 62px;
-            transform: translateX(-50%);
-            background: #020617;
-            border-radius: 30px;
-            padding: 10px;
-            box-shadow: 0 24px 50px rgba(0, 0, 0, 0.4);
-            z-index: 2;
-        }
-
-        .screen {
-            position: relative;
-            height: 100%;
-            border-radius: 22px;
-            background: #f8fafc;
-            overflow: hidden;
-        }
-
-        .screen-top {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 12px 12px 8px;
-            font-size: 12px;
-            font-weight: 700;
-        }
-
-        .screen-top i {
-            width: 22px;
-            height: 22px;
-            border-radius: 50%;
-            background: #166534;
-            display: inline-block;
-        }
-
-        .frame {
-            position: absolute;
-            left: 12px;
-            right: 12px;
-            top: 48px;
-            bottom: 12px;
-            opacity: 0;
-            animation: scene 12s ease-in-out infinite;
-        }
-
-        .frame.f2 { animation-delay: 4s; }
-        .frame.f3 { animation-delay: 8s; }
-
-        @keyframes scene {
-            0%, 100% { opacity: 0; transform: translateY(14px); }
-            6%, 28% { opacity: 1; transform: none; }
-            34% { opacity: 0; transform: translateY(-10px); }
-        }
-
-        .sheet {
-            height: 100%;
-            border-radius: 16px;
-            background: #fff;
-            border: 1px solid #e2e8f0;
-            padding: 12px;
-            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
-        }
-
-        .sticker {
-            border: 1px dashed #86efac;
-            border-radius: 10px;
-            padding: 8px 10px;
-            margin-bottom: 8px;
-            background: #f0fdf4;
-        }
-
-        .sticker strong { display: block; font-size: 13px; }
-        .sticker em { font-style: normal; font-size: 11px; color: #166534; font-weight: 700; }
-
-        .num {
-            display: flex;
-            justify-content: space-between;
-            padding: 10px 0;
-            border-bottom: 1px solid #e2e8f0;
-            font-size: 13px;
-            font-weight: 600;
-        }
-
-        .num b { color: #166534; }
-
-        .ok-pill {
-            margin-top: 16px;
-            background: #166534;
+                radial-gradient(700px 280px at 70% 0%, rgba(16, 185, 129, 0.16), transparent 70%),
+                var(--navy);
             color: #fff;
-            text-align: center;
-            border-radius: 999px;
-            padding: 10px 12px;
-            font-size: 13px;
-            font-weight: 700;
-            animation: pulse 1.6s ease-in-out infinite;
+            padding: 28px 0 36px;
         }
-
-        @keyframes pulse {
-            50% { transform: scale(1.04); }
+        .eyebrow { color: var(--mint); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 10px; }
+        .hero .eyebrow, .hero h1, .hero .lede, .hero .cta, .hero .fine { text-align: center; }
+        h1 { font-size: clamp(36px, 5vw, 62px); line-height: 1.02; letter-spacing: -0.045em; font-weight: 700; max-width: 18em; margin-left: auto; margin-right: auto; }
+        h1 em { font-style: normal; color: var(--mint); }
+        .lede { margin: 14px auto 0; color: #cbd5e1; font-size: 18px; max-width: 38rem; }
+        .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; justify-content: center; }
+        .fine { margin-top: 10px; color: #94a3b8; font-size: 13px; }
+        .stage { margin-top: 28px; }
+        .sample-flag { color: var(--mint); font-size: 12px; font-weight: 700; margin-bottom: 8px; }
+        .board {
+            background: #f8fafc; color: var(--ink); border-radius: 22px;
+            padding: 16px; box-shadow: 0 24px 60px rgba(0,0,0,0.28);
         }
-
-        .chip {
-            position: absolute;
-            z-index: 3;
-            background: #fff;
-            border-radius: 14px;
-            padding: 8px 12px;
-            font-size: 12px;
-            font-weight: 700;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
-            animation: float 4.5s ease-in-out infinite;
+        .board-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 12px; }
+        .board-top strong { font-size: 15px; }
+        .board-top span { color: var(--muted); font-size: 12px; font-weight: 650; }
+        .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .kpi { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+        .kpi span { display: block; color: var(--muted); font-size: 12px; font-weight: 650; }
+        .kpi b { display: block; font-size: 26px; letter-spacing: -0.04em; margin-top: 2px; }
+        .kpi em { font-style: normal; color: var(--emerald); font-size: 12px; font-weight: 700; }
+        .board-grid { display: grid; grid-template-columns: 1.3fr 0.9fr; gap: 12px; margin-top: 12px; align-items: stretch; }
+        .chart, .assist { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 12px; }
+        .chart h2, .assist h2 { font-size: 14px; margin-bottom: 8px; }
+        .chart svg { width: 100%; height: 140px; display: block; }
+        .chart .line { fill: none; stroke: var(--emerald); stroke-width: 2.5; stroke-linecap: round; }
+        .chart figcaption { color: var(--muted); font-size: 12px; margin-top: 4px; }
+        .assist { background: #064e3b; color: #fff; border: 0; }
+        .assist h2 { color: #d1fae5; }
+        .bubble { border-radius: 12px; padding: 8px 10px; font-size: 13.5px; margin-top: 8px; }
+        .bubble.q { background: #d1fae5; color: #064e3b; }
+        .bubble.a { background: #fff; color: var(--ink); }
+        .bubble ul { margin-left: 16px; }
+        .trust { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; color: #cbd5e1; font-size: 13px; font-weight: 650; text-align: center; }
+        .trust span::before { content: ""; display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--mint); margin: 0 auto 6px; }
+        section { padding: 56px 0; }
+        .dark { background: var(--navy); color: #fff; }
+        .dark .section-sub, .dark .card p, .dark li { color: #cbd5e1; }
+        h2.section-title { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.04em; line-height: 1.1; margin-bottom: 8px; }
+        .section-sub { color: #334155; max-width: 40rem; margin-bottom: 22px; }
+        .bento { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 12px; }
+        .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; min-width: 0; }
+        .card h3 { font-size: 16px; letter-spacing: -0.02em; margin-bottom: 6px; }
+        .card p { color: #334155; font-size: 14.5px; }
+        .span2 { grid-column: span 2; }
+        .mini { margin-top: 12px; background: #f8fafc; border-radius: 12px; padding: 10px; }
+        .mini .row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0; border-top: 1px solid var(--line); }
+        .mini .row:first-child { border-top: 0; }
+        .ask-grid { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 18px; align-items: start; }
+        .q-list { display: flex; flex-direction: column; gap: 8px; }
+        .q-list button {
+            text-align: left; font: inherit; font-weight: 650; font-size: 14.5px;
+            background: rgba(255,255,255,0.04); color: #fff; border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 12px; padding: 12px 14px; cursor: pointer;
         }
-
-        .chip small { display: block; font-weight: 600; color: #64748b; font-size: 10px; }
-
-        .chip.c1 { left: 16px; top: 88px; }
-        .chip.c2 { right: 12px; top: 150px; animation-delay: -1.5s; }
-        .chip.c3 { right: 22px; bottom: 96px; animation-delay: -3s; }
-
-        @keyframes float {
-            50% { transform: translateY(-8px); }
+        .q-list button[aria-pressed="true"] { background: #064e3b; border-color: #059669; }
+        .answer {
+            background: #fff; color: var(--ink); border-radius: 18px; padding: 16px; min-height: 220px;
         }
-
-        @media (prefers-reduced-motion: reduce) {
-            .frame, .chip, .ok-pill, .fade-in-up { animation: none; }
-            .frame { opacity: 0; }
-            .frame.f3 { opacity: 1; transform: none; }
+        .answer p.who { color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+        .answer h3 { font-size: 16px; margin: 6px 0 10px; }
+        .steps { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+        .steps li { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+        .steps b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--navy); color: #fff; font-size: 12px; margin-bottom: 8px; }
+        .steps h3 { font-size: 15px; margin-bottom: 4px; }
+        .steps p { color: #334155; font-size: 13.5px; }
+        .arch { display: grid; grid-template-columns: 1fr auto 0.9fr auto 1fr; gap: 10px; align-items: center; }
+        .arch ul { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+        .arch li, .core {
+            background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px; padding: 10px 12px; font-weight: 650; font-size: 14px;
         }
-
-        .hero-eyebrow {
-            display: inline-block;
-            font-size: 13px;
-            font-weight: 600;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            color: var(--primary);
-            background: #ecfdf5;
-            border-radius: 999px;
-            padding: 6px 12px;
-            margin-bottom: 18px;
+        .core { background: #064e3b; border-color: #059669; text-align: center; padding: 18px 12px; }
+        .core strong { display: block; font-size: 16px; }
+        .core span { display: block; color: #d1fae5; font-size: 12px; font-weight: 600; margin-top: 4px; }
+        .wires { display: flex; flex-direction: column; gap: 18px; width: 42px; }
+        .wires i {
+            display: block; height: 2px; border-radius: 2px;
+            background: linear-gradient(90deg, transparent, var(--mint), transparent);
+            background-size: 200% 100%;
         }
-
-        .agents {
-            padding: 100px 40px;
-            background: #f4f6f8;
+        .pills { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
+        .pills li { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; font-weight: 650; font-size: 14px; }
+        .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        .plan { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 18px; position: relative; }
+        .plan.pop { border-color: var(--emerald); box-shadow: 0 12px 30px rgba(5, 150, 105, 0.12); }
+        .plan .tag { position: absolute; top: 12px; right: 12px; background: #ecfdf3; color: #047857; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 8px; }
+        .plan h3 { font-size: 18px; }
+        .plan .price { font-size: 40px; letter-spacing: -0.04em; font-weight: 700; margin: 6px 0; }
+        .plan .price span { font-size: 14px; color: var(--muted); font-weight: 600; letter-spacing: 0; }
+        .plan ul { margin: 8px 0 14px 16px; color: #334155; font-size: 14px; }
+        .plan li { margin: 4px 0; }
+        .close { text-align: center; padding: 8px 0 0; }
+        .close h2 { font-size: clamp(30px, 4vw, 46px); letter-spacing: -0.04em; line-height: 1.1; margin-bottom: 8px; }
+        .close p { color: #cbd5e1; margin-bottom: 16px; }
+        footer { background: var(--navy); color: #94a3b8; padding: 28px 0 22px; font-size: 14px; }
+        .foot { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 16px; }
+        footer a { color: #e2e8f0; text-decoration: none; display: block; margin-top: 6px; }
+        footer h2 { color: #fff; font-size: 13px; }
+        .legal { margin-top: 16px; }
+        @media (prefers-reduced-motion: no-preference) {
+            .wires i { animation: flow 2.2s linear infinite; }
+            .chart .line { stroke-dasharray: 480; stroke-dashoffset: 480; animation: draw 1.4s ease forwards; }
+            .js .reveal { opacity: 0; transform: translateY(10px); transition: opacity .45s ease, transform .45s ease; }
+            .js .reveal.in { opacity: 1; transform: none; }
         }
-
-        .agents-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 20px;
-            margin-top: 48px;
+        @keyframes flow { to { background-position: -200% 0; } }
+        @keyframes draw { to { stroke-dashoffset: 0; } }
+        @media (max-width: 980px) {
+            .bento, .ask-grid, .board-grid, .plans, .foot { grid-template-columns: 1fr 1fr; }
+            .span2 { grid-column: auto; }
+            .arch { grid-template-columns: 1fr; }
+            .wires { flex-direction: row; width: auto; height: 18px; justify-content: center; }
+            .wires i { width: 36px; height: 2px; }
+            .steps { grid-template-columns: 1fr 1fr; }
+            h1 { max-width: none; }
+            .hero .eyebrow, .hero h1, .hero .lede { text-align: left; }
+            .hero h1, .hero .lede { margin-left: 0; }
+            .cta { justify-content: flex-start; }
         }
-
-        .agent-chip {
-            padding: 26px 22px;
-            border-radius: 22px;
-            border: 1px solid var(--border);
-            background: var(--card);
-            transition: transform 0.2s, box-shadow 0.2s;
-        }
-
-        .agent-chip:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 16px 36px rgba(28, 25, 23, 0.07);
-        }
-
-        .agent-chip .agent-initial {
-            width: 42px;
-            height: 42px;
-            border-radius: 12px;
-            background: #166534;
-            color: #ffffff;
-            font-weight: 700;
-            font-size: 16px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 14px;
-        }
-
-        .agent-chip h3 {
-            font-size: 20px;
-            margin-bottom: 4px;
-            color: var(--text);
-        }
-
-        .agent-chip .agent-role {
-            font-size: 13px;
-            font-weight: 650;
-            color: var(--primary-dark);
-            margin-bottom: 10px;
-        }
-
-        .agent-chip p {
-            color: var(--text-light);
-            font-size: 15px;
-            line-height: 1.55;
-        }
-
-        @media (max-width: 768px) {
-            .agents {
-                padding: 60px 20px;
-            }
+        @media (max-width: 760px) {
+            .brand small { display: none; }
+            .nav-links a, .btn { white-space: nowrap; }
+            .btn { padding: 8px 12px; font-size: 13px; }
+            body { padding-top: 58px; }
+            .nav-links .desk { display: none; }
+            .nav-more { display: block; }
+            .nav-more[open] { position: absolute; right: 12px; top: 56px; background: #fff; border-radius: 12px; padding: 8px 14px; }
+            .kpis, .trust, .bento, .ask-grid, .board-grid, .plans, .steps, .foot { grid-template-columns: 1fr; }
+            .wrap { width: min(1120px, calc(100% - 24px)); }
+            .kpi b { font-size: 22px; }
+            .hero { padding-top: 16px; }
         }
     </style>
 </head>
 <body>
-    <!-- Navigation -->
-    <nav>
-        <a href="/" class="logo" aria-label="Operation Intelligence">
-            <img src="/logo.jpg" alt="Operation Intelligence">
+    <a class="skip" href="#content">Skip to content</a>
+    <nav aria-label="Primary">
+        <a class="brand" href="/">
+            <span class="brand-mark"><img src="/logo.jpg" alt=""></span>
+            <span class="brand-name">OpsAI<small>Operation Intelligence</small></span>
         </a>
-        <div class="nav-links" id="navLinks">
-            <a href="#agents">Workflow</a>
-            <a href="#features">Features</a>
-            <a href="#how-it-works">How It Works</a>
-            <a href="/pricing">Pricing</a>
-            <span id="authButtons">
-                <a href="/login" style="color: var(--text); text-decoration: none; font-weight: 500;">Login</a>
-                <a href="/signup" class="btn-primary">Sign Up</a>
+        <div class="nav-links">
+            <span class="desk">
+                <a href="#capabilities">Features</a>
+                <a href="#plans">Pricing</a>
             </span>
-            <span id="userMenu" style="display: none; align-items: center; gap: 12px;">
-                <a href="/crew" class="btn-primary">Open chat</a>
-                <a href="/login" id="logoutLink" style="color: var(--text); text-decoration: none; font-weight: 500;">Log out</a>
+            <details class="nav-more">
+                <summary>Menu</summary>
+                <a href="#capabilities">Features</a>
+                <a href="#plans">Pricing</a>
+                <a href="#how">How it works</a>
+            </details>
+            <span id="authButtons">
+                <a href="/login">Login</a>
+                <a href="/signup" class="btn btn-go">Start free</a>
+            </span>
+            <span id="userMenu" style="display:none;">
+                <a href="/crew" class="btn btn-go">Open chat</a>
+                <a href="/login" id="logoutLink">Log out</a>
             </span>
         </div>
     </nav>
-    
-    <!-- Hero Section -->
-    <section class="hero">
-        <div class="hero-content">
-            <div class="hero-layout">
-            <div class="hero-copy fade-in-up">
-            <p class="hero-eyebrow">WhatsApp in · clear business numbers out</p>
-            <h1>Stop chasing daily reports.<br>Know where the business stands.</h1>
-            <p class="subtitle">
-                Staff send closes and invoices on WhatsApp. You get standing, open bills, and what still needs a follow-up —
-                in one place, every day. AI agents help behind the scenes; you confirm every money post.
-            </p>
-            <div class="hero-cta">
-                <a href="/signup" class="btn-primary">Start 14-day free trial</a>
-                <a href="/pricing" class="btn-secondary">See pricing</a>
-            </div>
-            </div>
-            <div class="stage" aria-hidden="true">
-                <div class="stage-scene"></div>
-                <div class="awning"></div>
-                <div class="cooler" aria-hidden="true"><span></span><span></span><span></span></div>
-                <div class="chip c1">Photo in<small>Close, label, or invoice</small></div>
-                <div class="chip c2">840 gal<small>Cash $1,200</small></div>
-                <div class="chip c3">Saved<small>Reminder 4 hours before</small></div>
-                <div class="phone">
-                    <div class="screen">
-                        <div class="screen-top"><i></i> opsAi</div>
-                        <div class="frame f1">
-                            <div class="sheet">
-                                <div class="sticker"><strong>Chili bag</strong><em>Enjoy by 7:33pm</em></div>
-                                <div class="sticker"><strong>Gallon milk</strong><em>Enjoy by Dec 11</em></div>
-                                <div class="sticker"><strong>Hot dog buns</strong><em>Use by Dec 22</em></div>
-                            </div>
-                        </div>
-                        <div class="frame f2">
-                            <div class="sheet">
-                                <div class="num"><span>Cash</span><b>$1,200</b></div>
-                                <div class="num"><span>Card</span><b>$3,400</b></div>
-                                <div class="num"><span>Gallons</span><b>840</b></div>
-                                <div class="num"><span>Deposit</span><b>$900</b></div>
-                            </div>
-                        </div>
-                        <div class="frame f3">
-                            <div class="sheet">
-                                <div class="sticker"><strong>Test-Store</strong><em>Today’s close</em></div>
-                                <div class="num"><span>Deposit</span><b>$900</b></div>
-                                <div class="ok-pill">Reply OK to save</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="counter"></div>
-            </div>
-            </div>
-            <div class="hero-stats">
-                <div class="stat-item">
-                    <div class="stat-number">Same day</div>
-                    <div class="stat-label">Visibility</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-number">OK / FIX</div>
-                    <div class="stat-label">You stay in control</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-number">1 chat</div>
-                    <div class="stat-label">Ask where you stand</div>
-                </div>
-            </div>
-        </div>
-    </section>
 
-    <!-- Agents Section -->
-    <section class="agents" id="agents">
-        <div class="section-container">
-            <h2 class="section-title">Agents do the steps between the message and the books</h2>
-            <p class="section-subtitle">
-                Staff stay in WhatsApp. An agent reads the message, drafts the numbers, and follows up. You still reply OK or FIX before anything is saved.
-            </p>
-            <div class="agents-grid">
-                <div class="agent-chip">
-                    <div class="agent-role">1 · Capture</div>
-                    <h3>Read what staff send</h3>
-                    <p>A close, an invoice photo, or a paid-out becomes a draft with the amounts, vendor, and date.</p>
+    <main id="content">
+        <header class="hero">
+            <div class="wrap">
+                <p class="eyebrow">The AI operating platform for small businesses</p>
+                <h1>Run your business. <em>Let AI handle the busywork.</em></h1>
+                <p class="lede">Sales, finances, invoices, tasks, and insights. One platform, in the OpsAI app or on WhatsApp.</p>
+                <div class="cta">
+                    <a class="btn btn-go" href="/signup">Start 14-day free trial</a>
+                    <a class="btn btn-ghost" href="#ask">Explore demo</a>
                 </div>
-                <div class="agent-chip">
-                    <div class="agent-role">2 · Confirm</div>
-                    <h3>Wait for your OK</h3>
-                    <p>Nothing hits the books until you reply OK. FIX corrects a number. CANCEL drops it.</p>
-                </div>
-                <div class="agent-chip">
-                    <div class="agent-role">3 · Remind</div>
-                    <h3>Keep the shift moving</h3>
-                    <p>Opening checks, temperatures, and missed closes get a nudge so the day does not stall.</p>
-                </div>
-                <div class="agent-chip">
-                    <div class="agent-role">4 · Answer</div>
-                    <h3>Ask where you stand</h3>
-                    <p>Open bills, who was paid, and today’s numbers — from records you already confirmed.</p>
-                </div>
-                <div class="agent-chip">
-                    <div class="agent-role">5 · Follow up</div>
-                    <h3>Close the open loops</h3>
-                    <p>Unpaid invoices and missing reports stay on the list until someone finishes them.</p>
-                </div>
-                <div class="agent-chip">
-                    <div class="agent-role">6 · Wrap up</div>
-                    <h3>End the day in one note</h3>
-                    <p>A short summary lands in the chat, so you are not scrolling back through the thread.</p>
-                </div>
-            </div>
-        </div>
-    </section>
-    
-    <!-- Problem Section -->
-    <section class="problem" id="problem">
-        <div class="section-container">
-            <h2 class="section-title">The Daily Reporting Struggle is Real</h2>
-            <p class="section-subtitle">
-                Small business owners spend hours every day manually tracking sales, expenses, invoices, and orders. 
-                This time could be better spent growing your business.
-            </p>
-            <div class="problem-grid">
-                <div class="problem-card">
-                    <div class="problem-icon">📊</div>
-                    <h3>Scattered Data</h3>
-                    <p>
-                        Sales receipts in one place, invoices in another, expenses scribbled on paper. 
-                        Finding what you need takes forever, and important information gets lost.
-                    </p>
-                </div>
-                <div class="problem-card">
-                    <div class="problem-icon">⏰</div>
-                    <h3>Time Consuming</h3>
-                    <p>
-                        Hours spent every day manually entering data into spreadsheets, organizing receipts, 
-                        and trying to keep track of everything. Time you don't have.
-                    </p>
-                </div>
-                <div class="problem-card">
-                    <div class="problem-icon">❌</div>
-                    <h3>Error Prone</h3>
-                    <p>
-                        Manual data entry leads to mistakes. Wrong numbers, missed entries, and incorrect 
-                        calculations can cost you money and create accounting headaches.
-                    </p>
-                </div>
-                <div class="problem-card">
-                    <div class="problem-icon">📱</div>
-                    <h3>No Real-Time Visibility</h3>
-                    <p>
-                        You can't see your business performance until you manually compile everything. 
-                        By then, it's too late to make timely decisions or catch issues early.
-                    </p>
-                </div>
-                <div class="problem-card">
-                    <div class="problem-icon">💸</div>
-                    <h3>Expensive Solutions</h3>
-                    <p>
-                        Enterprise software costs thousands of dollars and requires training. 
-                        Small businesses need something simple, affordable, and effective.
-                    </p>
-                </div>
-                <div class="problem-card">
-                    <div class="problem-icon">🤯</div>
-                    <h3>Mental Overload</h3>
-                    <p>
-                        Juggling multiple systems, remembering where everything is stored, and trying to 
-                        stay organized creates unnecessary stress and mental fatigue.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </section>
-    
-    <!-- Solution Section -->
-    <section class="solution" id="features">
-        <div class="section-container">
-            <h2 class="section-title">WhatsApp capture + AI agents that stick around</h2>
-            <p class="section-subtitle">
-                Built for small businesses — retail, food service, services, and multi-location ops.
-                Staff message WhatsApp. Agents draft the close, the invoice, and the follow-up. You confirm.
-            </p>
-            <div class="features-grid">
-                <div class="feature-card">
-                    <div class="feature-icon">🤖</div>
-                    <h3>Ask in plain words</h3>
-                    <p>
-                        Ask “how’s standing?” or “who was paid last?” in the app or WhatsApp.
-                        The answer comes from numbers you already confirmed.
-                    </p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">💬</div>
-                    <h3>WhatsApp Integration</h3>
-                    <p>
-                        Your team already uses WhatsApp. Just send photos of receipts, invoices, and sales reports. 
-                        No new apps to learn, no complicated interfaces. It's that simple.
-                    </p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">📸</div>
-                    <h3>Agents read the photo</h3>
-                    <p>
-                        The agent pulls amounts, vendors, and dates from closes and invoices.
-                        You confirm with OK or FIX before anything hits the books.
-                    </p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">📊</div>
-                    <h3>Unified Dashboard</h3>
-                    <p>
-                        See all your data in one beautiful dashboard. Daily sales, invoices, expenses, fuel sales, 
-                        paid outs, and orders - all organized and easy to understand.
-                    </p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">✅</div>
-                    <h3>Confirmation Flow</h3>
-                    <p>
-                        Review extracted data before it's saved. Confirm or correct any information via WhatsApp. 
-                        You're always in control, with zero risk of errors.
-                    </p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">📈</div>
-                    <h3>Real-Time Insights</h3>
-                    <p>
-                        Get instant visibility into your business performance. See today's sales, pending invoices, 
-                        and expenses as they happen. Make informed decisions faster.
-                    </p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">🔮</div>
-                    <h3>Books &amp; wrap-ups</h3>
-                    <p>
-                        Standing and open bills stay available. Unpaid invoices and missing closes get a follow-up.
-                        End-of-day wrap-ups land on WhatsApp so you are not digging through chats.
-                    </p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">📋</div>
-                    <h3>Google Sheets Integration</h3>
-                    <p>
-                        Send your confirmed sales, invoices, and paid outs to your own Google Sheet for 
-                        accounting, reporting, or analysis. Your data, your way.
-                    </p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">🏪</div>
-                    <h3>Multi-location support</h3>
-                    <p>
-                        Manage multiple locations from one dashboard. Switch between businesses instantly,
-                        compare performance, and get a complete view of everything you run.
-                    </p>
-                </div>
-                <div class="feature-card">
-                    <div class="feature-icon">🔒</div>
-                    <h3>Secure & Private</h3>
-                    <p>
-                        Your data is encrypted and secure. We never share your information, and you have 
-                        complete control over your data at all times.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </section>
-    
-    <!-- How It Works -->
-    <section class="how-it-works" id="how-it-works">
-        <div class="section-container">
-            <h2 class="section-title">How It Works</h2>
-            <p class="section-subtitle">
-                Staff capture on WhatsApp. An agent drafts. You confirm. Ask a question whenever you need the numbers.
-            </p>
-            <div class="steps">
-                <div class="step">
-                    <div class="step-number">1</div>
-                    <h3>Send via WhatsApp</h3>
-                    <p>
-                        Staff snap a close, invoice, or paid-out and send it to your opsAi WhatsApp number —
-                        same chat they already use.
-                    </p>
-                </div>
-                <div class="step">
-                    <div class="step-number">2</div>
-                    <h3>Agents draft the entry</h3>
-                    <p>
-                        The agent reads the photo and drafts amounts, vendors, and dates —
-                        ready for a quick human check.
-                    </p>
-                </div>
-                <div class="step">
-                    <div class="step-number">3</div>
-                    <h3>You OK or FIX</h3>
-                    <p>
-                        Confirm in WhatsApp before anything is saved. Money never posts without you.
-                    </p>
-                </div>
-                <div class="step">
-                    <div class="step-number">4</div>
-                    <h3>Ask anytime</h3>
-                    <p>
-                        Standing, open bills, who was paid last — ask in the app.
-                        The agent answers from the records you confirmed.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </section>
-    
-    <!-- Benefits Section -->
-    <section class="benefits" id="benefits">
-        <div class="section-container">
-            <h2 class="section-title">Why owners leave it on</h2>
-            <p class="section-subtitle">
-                Less chasing reports. More answers from agents that know your business’s confirmed books.
-            </p>
-            <div class="benefits-grid">
-                <div class="benefit-item">
-                    <div class="benefit-icon">🤝</div>
-                    <div class="benefit-content">
-                        <h3>Agents, not another login</h3>
-                        <p>The agent works where the day already happens — WhatsApp, plus a short chat when you want an answer.</p>
+                <p class="fine">No credit card required.</p>
+                <div class="stage">
+                    <p class="sample-flag">Illustrative sample. Not a live business.</p>
+                    <div class="board">
+                        <div class="board-top">
+                            <strong>Business overview</strong>
+                            <span>Yesterday · Sample data</span>
+                        </div>
+                        <div class="kpis">
+                            <div class="kpi"><span>Total sales</span><b>$5,420</b><em>+8.4%</em></div>
+                            <div class="kpi"><span>Expenses</span><b>$385</b><em>Recorded</em></div>
+                            <div class="kpi"><span>Open invoices</span><b>$3,130</b><em>2 pending</em></div>
+                        </div>
+                        <div class="board-grid">
+                            <figure class="chart">
+                                <h2>Sales performance</h2>
+                                <svg viewBox="0 0 320 120" role="img" aria-label="Illustrative sales trend rising over seven days">
+                                    <path fill="rgba(5,150,105,0.16)" d="M8 92 C40 88 48 70 72 74 C100 78 110 48 140 52 C170 56 180 34 210 30 C240 26 250 40 278 22 C296 14 308 18 312 16 L312 112 L8 112 Z"/>
+                                    <path class="line" d="M8 92 C40 88 48 70 72 74 C100 78 110 48 140 52 C170 56 180 34 210 30 C240 26 250 40 278 22 C296 14 308 18 312 16"/>
+                                </svg>
+                                <figcaption>Last 7 days · Illustrative</figcaption>
+                            </figure>
+                            <aside class="assist" aria-label="Illustrative assistant reply">
+                                <h2>OpsAI Assistant</h2>
+                                <p class="bubble q">Anything that needs my attention today?</p>
+                                <div class="bubble a">
+                                    <p>Here’s what needs attention:</p>
+                                    <ul>
+                                        <li>2 unpaid invoices</li>
+                                        <li>1 missing close</li>
+                                        <li>3 tasks still open</li>
+                                    </ul>
+                                </div>
+                            </aside>
+                        </div>
                     </div>
-                </div>
-                <div class="benefit-item">
-                    <div class="benefit-icon">⏱️</div>
-                    <div class="benefit-content">
-                        <h3>Save 2+ Hours Daily</h3>
-                        <p>No more manual data entry. What used to take hours now takes minutes.</p>
-                    </div>
-                </div>
-                <div class="benefit-item">
-                    <div class="benefit-icon">💰</div>
-                    <div class="benefit-content">
-                        <h3>Reduce Errors</h3>
-                        <p>Automated extraction eliminates human errors and calculation mistakes.</p>
-                    </div>
-                </div>
-                <div class="benefit-item">
-                    <div class="benefit-icon">👁️</div>
-                    <div class="benefit-content">
-                        <h3>Real-Time Visibility</h3>
-                        <p>See your business performance instantly, not days or weeks later.</p>
-                    </div>
-                </div>
-                <div class="benefit-item">
-                    <div class="benefit-icon">📱</div>
-                    <div class="benefit-content">
-                        <h3>Use What You Know</h3>
-                        <p>No new apps to learn. Your team already knows how to use WhatsApp.</p>
-                    </div>
-                </div>
-                <div class="benefit-item">
-                    <div class="benefit-icon">📊</div>
-                    <div class="benefit-content">
-                        <h3>Better Decisions</h3>
-                        <p>Access to organized data helps you make smarter business decisions faster.</p>
-                    </div>
-                </div>
-                <div class="benefit-item">
-                    <div class="benefit-icon">😌</div>
-                    <div class="benefit-content">
-                        <h3>Less Stress</h3>
-                        <p>Stop worrying about lost receipts or forgotten entries. Everything is organized.</p>
-                    </div>
-                </div>
-                <div class="benefit-item">
-                    <div class="benefit-icon">📈</div>
-                    <div class="benefit-content">
-                        <h3>Grow Faster</h3>
-                        <p>Spend less time on paperwork and more time growing your business.</p>
-                    </div>
-                </div>
-                <div class="benefit-item">
-                    <div class="benefit-icon">💼</div>
-                    <div class="benefit-content">
-                        <h3>Professional Reports</h3>
-                        <p>Generate clean, professional reports for accountants, investors, or your own analysis.</p>
+                    <div class="trust">
+                        <span>WhatsApp</span>
+                        <span>You confirm the record</span>
+                        <span>More than one business</span>
                     </div>
                 </div>
             </div>
-        </div>
-    </section>
-    
-    <!-- Pricing -->
-    <section class="benefits" id="pricing">
-        <div class="section-container">
-            <h2 class="section-title">Simple launch pricing</h2>
-            <p class="section-subtitle">14 days free, no credit card. Then $25 per business per month — five locations is $125, because each business uses its own AI.</p>
-            <div class="benefits-grid">
-                <div class="benefit-item">
-                    <div class="benefit-icon">14</div>
-                    <div class="benefit-content">
-                        <h3>Free trial</h3>
-                        <p>Full product for 14 days. No card to start. Cancel by doing nothing.</p>
-                    </div>
-                </div>
-                <div class="benefit-item">
-                    <div class="benefit-icon">$25</div>
-                    <div class="benefit-content">
-                        <h3>Per business</h3>
-                        <p>WhatsApp + dashboard for that location. Extra businesses are extra $25, not a cheap bundle.</p>
-                    </div>
-                </div>
-                <div class="benefit-item">
-                    <div class="benefit-icon">5×</div>
-                    <div class="benefit-content">
-                        <h3>Five locations</h3>
-                        <p>$125 a month. Each business’s photos and closes are its own AI usage, shown on the billing page.</p>
-                    </div>
-                </div>
-            </div>
-            <div style="text-align:center;margin-top:32px;">
-                <a href="/pricing" class="btn-primary">Full pricing</a>
-            </div>
-        </div>
-    </section>
+        </header>
 
-    <!-- CTA Section -->
-    <section class="cta-section">
-        <div class="section-container">
-            <h2>Ready to stop chasing daily reports?</h2>
-            <p>Start free for 14 days. Capture on WhatsApp, see where you stand, confirm every money post.</p>
-            <div style="margin-top: 40px;">
-                <a href="/signup" class="btn-primary" style="font-size: 17px; padding: 16px 32px;">
-                    Start 14-day free trial
-                </a>
+        <section id="capabilities">
+            <div class="wrap">
+                <h2 class="section-title">One platform. Your entire operation.</h2>
+                <p class="section-sub">The day comes in as a photo or a message. You confirm it. Then sales, bills, expenses, and tasks sit together.</p>
+                <div class="bento">
+                    <article class="card span2 reveal">
+                        <h3>See the day without a spreadsheet</h3>
+                        <p>Cash, card, and the total for that business, next to what is still open.</p>
+                        <div class="mini" aria-hidden="true">
+                            <div class="row"><span>Cash</span><b>$1,280</b></div>
+                            <div class="row"><span>Card</span><b>$4,140</b></div>
+                            <div class="row"><span>Total sales</span><b>$5,420</b></div>
+                        </div>
+                    </article>
+                    <article class="card reveal">
+                        <h3>Know which bills are open</h3>
+                        <p>An invoice photo becomes a draft with the vendor and the amount still due.</p>
+                        <div class="mini" aria-hidden="true">
+                            <div class="row"><span>McLane</span><b>$2,450</b></div>
+                            <div class="row"><span>Pepsi</span><b>$680</b></div>
+                        </div>
+                    </article>
+                    <article class="card reveal">
+                        <h3>Keep expenses with the day</h3>
+                        <p>Receipts and paid-outs stay on the books, separate from vendor bills.</p>
+                    </article>
+                    <article class="card reveal">
+                        <h3>The shift keeps moving</h3>
+                        <p>Checklists, reminders, and follow-ups land when that shift is on.</p>
+                    </article>
+                    <article class="card reveal">
+                        <h3>Ask in plain language</h3>
+                        <p>In the app or on WhatsApp. The answer uses records you already confirmed.</p>
+                    </article>
+                    <article class="card reveal">
+                        <h3>Open a week or a year</h3>
+                        <p>Reports come from what was posted: sales, expenses, and the period you pick.</p>
+                    </article>
+                    <article class="card reveal">
+                        <h3>Each location stays separate</h3>
+                        <p>One account can hold many businesses. Switch between them. Each keeps its own books.</p>
+                    </article>
+                    <article class="card reveal">
+                        <h3>Use the tools you already have</h3>
+                        <p>WhatsApp for messages, Gmail for incoming mail, and Google Sheets for numbers you already keep.</p>
+                    </article>
+                </div>
             </div>
-        </div>
-    </section>
-    
-    <!-- Footer -->
+        </section>
+
+        <section class="dark" id="ask">
+            <div class="wrap ask-grid">
+                <div>
+                    <h2 class="section-title">Your business is now a conversation.</h2>
+                    <p class="section-sub">Pick a question. The reply is a sample on this page. It does not use your account, and it does not call the assistant.</p>
+                    <div class="q-list" role="group" aria-label="Sample questions">
+                        <button type="button" data-q="yesterday" aria-pressed="true">How did my business perform yesterday?</button>
+                        <button type="button" data-q="unpaid" aria-pressed="false">Which invoices are unpaid?</button>
+                        <button type="button" data-q="today" aria-pressed="false">What needs my attention today?</button>
+                        <button type="button" data-q="expenses" aria-pressed="false">What were my expenses last month?</button>
+                    </div>
+                </div>
+                <div class="answer" aria-live="polite">
+                    <p class="who">Illustrative reply · not a live business</p>
+                    <h3 id="sampleQ">How did my business perform yesterday?</h3>
+                    <div id="sampleA">
+                        <ul>
+                            <li>Total sales: $5,420</li>
+                            <li>Cash sales: $1,280</li>
+                            <li>Card sales: $4,140</li>
+                            <li>Expenses: $385</li>
+                            <li>Sales increased 8.4%</li>
+                            <li>Two invoices are awaiting payment.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="how">
+            <div class="wrap">
+                <h2 class="section-title">How it works</h2>
+                <p class="section-sub">A photo or a message becomes a draft. You decide what is saved.</p>
+                <ol class="steps">
+                    <li class="reveal"><b>1</b><h3>Capture</h3><p>Send a photo, a document, or a message.</p></li>
+                    <li class="reveal"><b>2</b><h3>Understand</h3><p>OpsAI reads the amount, the vendor, and the date.</p></li>
+                    <li class="reveal"><b>3</b><h3>Confirm</h3><p>OK saves it. FIX changes a number. CANCEL drops it.</p></li>
+                    <li class="reveal"><b>4</b><h3>Act</h3><p>Reminders and open items stay on the list.</p></li>
+                    <li class="reveal"><b>5</b><h3>Ask</h3><p>Ask about a saved day in the app or on WhatsApp.</p></li>
+                </ol>
+            </div>
+        </section>
+
+        <section class="dark" id="ecosystem" aria-labelledby="eco-title">
+            <div class="wrap">
+                <h2 class="section-title" id="eco-title">Everything connected. Nothing scattered.</h2>
+                <p class="section-sub">Work can arrive from more than one place. What you confirm stays with that business.</p>
+                <div class="arch">
+                    <ul>
+                        <li>WhatsApp</li>
+                        <li>Gmail</li>
+                        <li>Google Sheets</li>
+                        <li>OpsAI app</li>
+                    </ul>
+                    <div class="wires" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                    <div class="core">
+                        <strong>OpsAI Intelligence</strong>
+                        <span>Reads the draft. Saves it after you confirm. Keeps the history.</span>
+                    </div>
+                    <div class="wires" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                    <ul>
+                        <li>Business insights</li>
+                        <li>Financial reports</li>
+                        <li>Reminders</li>
+                        <li>Operational tasks</li>
+                        <li>Plain-language answers</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <section id="control">
+            <div class="wrap ask-grid">
+                <div>
+                    <h2 class="section-title">AI-powered. Human-controlled.</h2>
+                    <p class="section-sub">A photo can be misread. Nothing is posted until you reply OK. FIX corrects a line. CANCEL drops the draft.</p>
+                </div>
+                <article class="card">
+                    <h3>What you review</h3>
+                    <p>The amount, the vendor, and the date on a close, an invoice, or a paid-out. The saved record is the one you confirmed.</p>
+                </article>
+            </div>
+        </section>
+
+        <section id="industries">
+            <div class="wrap">
+                <h2 class="section-title">Built for real business owners.</h2>
+                <p class="section-sub">The app is the same. The papers change. A shop, a station, a daycare, an office, or a service business files its own day.</p>
+                <ul class="pills">
+                    <li>Retail and convenience stores</li>
+                    <li>Gas stations</li>
+                    <li>Daycares and learning centers</li>
+                    <li>Offices</li>
+                    <li>Service businesses</li>
+                    <li>More than one location</li>
+                </ul>
+            </div>
+        </section>
+
+        <section id="plans">
+            <div class="wrap">
+                <h2 class="section-title">Powerful AI. Simple pricing.</h2>
+                <p class="section-sub">Price is per business per month. The 14-day trial starts on Pro, with no card. After that, each business is billed on the plan you choose.</p>
+                <div class="plans">
+                    <article class="plan">
+                        <h3>Standard</h3>
+                        <p class="price">$25 <span>/ business</span></p>
+                        <ul>
+                            <li>WhatsApp reporting and the dashboard</li>
+                            <li>Sales, invoices, schedules, and tasks</li>
+                            <li>Chat agent for day-to-day ops help</li>
+                            <li>Staff shift proof</li>
+                        </ul>
+                        <a class="btn btn-ink" href="/signup">Start 14-day trial</a>
+                    </article>
+                    <article class="plan pop">
+                        <span class="tag">Trial starts here</span>
+                        <h3>Pro</h3>
+                        <p class="price">$45 <span>/ business</span></p>
+                        <ul>
+                            <li>Everything in Standard</li>
+                            <li>Books look-ups in chat</li>
+                            <li>Standing, invoices, and DMR answers</li>
+                            <li>Answers use confirmed records</li>
+                        </ul>
+                        <a class="btn btn-go" href="/signup">Start 14-day trial</a>
+                    </article>
+                    <article class="plan">
+                        <h3>Premium</h3>
+                        <p class="price">$79 <span>/ business</span></p>
+                        <ul>
+                            <li>Everything in Pro</li>
+                            <li>Follow-up auto-remind</li>
+                            <li>Priority when support is open</li>
+                        </ul>
+                        <a class="btn btn-ink" href="/signup">Start 14-day trial</a>
+                    </article>
+                </div>
+                <p style="margin-top:14px;"><a href="/pricing" style="color:#0f172a;font-weight:700;">Full pricing page</a></p>
+            </div>
+        </section>
+
+        <section class="dark close">
+            <div class="wrap">
+                <h2>Your business. Connected. Intelligent. In your control.</h2>
+                <p>Stop searching for information. Start asking your business.</p>
+                <a class="btn btn-go" href="/signup">Start your 14-day free trial</a>
+            </div>
+        </section>
+    </main>
+
     <footer>
-        <div class="footer-content">
-            <div class="footer-section">
-                <a href="/" class="logo" style="display:inline-block;background:#fff;border-radius:10px;padding:8px 10px;margin-bottom:16px;">
-                    <img src="/logo.jpg" alt="Operation Intelligence">
-                </a>
-                <p style="color: rgba(255, 255, 255, 0.7); line-height: 1.7;">
-                    Daily business reporting that ends in clear numbers — WhatsApp capture,
-                    standing and open bills in one place, you confirm every money post.
-                </p>
+        <div class="wrap foot">
+            <div>
+                <a class="brand" href="/"><span class="brand-mark"><img src="/logo.jpg" alt=""></span><span class="brand-name">OpsAI</span></a>
+                <p style="margin-top:10px;">Capture anything. Manage everything. Ask naturally.</p>
             </div>
-            <div class="footer-section">
-                <h4>Product</h4>
-                <a href="#agents">Workflow</a>
-                <a href="#features">Features</a>
-                <a href="#how-it-works">How It Works</a>
+            <div>
+                <h2>Product</h2>
+                <a href="#capabilities">Features</a>
+                <a href="#how">How it works</a>
                 <a href="/pricing">Pricing</a>
                 <a href="/crew">Chat</a>
             </div>
-            <div class="footer-section">
-                <h4>Company</h4>
+            <div>
+                <h2>Company</h2>
                 <a href="/privacy-policy">Privacy Policy</a>
                 <a href="/terms-of-service">Terms of Service</a>
-                <a href="/api/health">API Status</a>
-            </div>
-            <div class="footer-section">
-                <h4>Support</h4>
                 <a href="mailto:support@opsai.us">Contact Us</a>
-                <a href="#how-it-works">Getting Started</a>
             </div>
         </div>
-        <div class="footer-bottom">
-            <p>&copy; 2026 Universal Stock Trader LLC. opsAi is a product of Universal Stock Trader LLC. All rights reserved.</p>
+        <div class="wrap legal">
+            <p>&copy; 2026 Universal Stock Trader LLC. OpsAI is a product of Universal Stock Trader LLC. All rights reserved.</p>
         </div>
     </footer>
-    
-    <script>
-        // Smooth scrolling for anchor links
-        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-            anchor.addEventListener('click', function (e) {
-                e.preventDefault();
-                const target = document.querySelector(this.getAttribute('href'));
-                if (target) {
-                    target.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start'
-                    });
-                }
-            });
-        });
-        
-        // Add fade-in animation on scroll
-        const observerOptions = {
-            threshold: 0.1,
-            rootMargin: '0px 0px -50px 0px'
-        };
-        
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    entry.target.style.opacity = '1';
-                    entry.target.style.transform = 'translateY(0)';
-                }
-            });
-        }, observerOptions);
-        
-        document.querySelectorAll('.problem-card, .feature-card, .agent-chip, .step, .benefit-item').forEach(el => {
-            el.style.opacity = '0';
-            el.style.transform = 'translateY(30px)';
-            el.style.transition = 'opacity 0.6s ease-out, transform 0.6s ease-out';
-            observer.observe(el);
-        });
 
-        // Check if user is logged in
+    <script>
+        (function () {
+            var samples = {
+                yesterday: {
+                    q: 'How did my business perform yesterday?',
+                    a: '<ul><li>Total sales: $5,420</li><li>Cash sales: $1,280</li><li>Card sales: $4,140</li><li>Expenses: $385</li><li>Sales increased 8.4%</li><li>Two invoices are awaiting payment.</li></ul>'
+                },
+                unpaid: {
+                    q: 'Which invoices are unpaid?',
+                    a: '<ul><li>McLane: $2,450</li><li>Pepsi: $680</li><li>Total outstanding: $3,130</li></ul>'
+                },
+                today: {
+                    q: 'What needs my attention today?',
+                    a: '<ul><li>2 unpaid invoices</li><li>1 missing close</li><li>3 tasks still open</li></ul>'
+                },
+                expenses: {
+                    q: 'What were my expenses last month?',
+                    a: '<ul><li>Rent: $2,500</li><li>Utilities: $640</li><li>Supplies: $385</li><li>Total: $3,525</li></ul>'
+                }
+            };
+            var qEl = document.getElementById('sampleQ');
+            var aEl = document.getElementById('sampleA');
+            document.querySelectorAll('.q-list button').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var item = samples[btn.getAttribute('data-q')];
+                    if (!item) return;
+                    document.querySelectorAll('.q-list button').forEach(function (other) {
+                        other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+                    });
+                    qEl.textContent = item.q;
+                    aEl.innerHTML = item.a;
+                });
+            });
+
+            var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (!reduce) document.documentElement.classList.add('js');
+            if (!reduce && 'IntersectionObserver' in window) {
+                var observer = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (entry.isIntersecting) entry.target.classList.add('in');
+                    });
+                }, { threshold: 0.12 });
+                document.querySelectorAll('.reveal').forEach(function (el) { observer.observe(el); });
+            }
+            document.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
+                anchor.addEventListener('click', function (e) {
+                    var id = anchor.getAttribute('href');
+                    var target = id && document.querySelector(id);
+                    if (!target) return;
+                    e.preventDefault();
+                    target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+                    var menu = anchor.closest('details');
+                    if (menu) menu.open = false;
+                });
+            });
+        })();
+
         (async function checkAuth() {
             try {
-                const response = await fetch('/api/auth/me');
+                var response = await fetch('/api/auth/me');
                 if (response.ok) {
                     document.getElementById('authButtons').style.display = 'none';
                     document.getElementById('userMenu').style.display = 'inline-flex';
-                    const logout = document.getElementById('logoutLink');
+                    var logout = document.getElementById('logoutLink');
                     if (logout) {
                         logout.addEventListener('click', function (e) {
                             e.preventDefault();

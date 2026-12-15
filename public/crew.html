@@ -12,9 +12,10 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="apple-touch-icon" href="/icon-180.png">
     <link rel="icon" type="image/png" href="/icon-192.png">
-    <link rel="stylesheet" href="/app-shell.css?v=14">
-    <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=19"></script>
+    <link rel="stylesheet" href="/app-shell.css?v=15">
+    <link rel="stylesheet" href="/app-ui.css?v=6">
+    <script src="/app-shell.js?v=21"></script>
+    <script src="/close-scene.js?v=2"></script>
     <title>opsAi · Chat</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -435,6 +436,7 @@
 <script>
 (function () {
     let storeId = new URLSearchParams(location.search).get('storeId') || (window.opsai && window.opsai.preferredStore ? window.opsai.preferredStore() : '') || '';
+    let openingQuestion = new URLSearchParams(location.search).get('q') || '';
     let board = null;
     let stores = [];
     let dayText = '';
@@ -858,13 +860,14 @@
             '<div class="avatar">' + esc(initials(who.name)) + '</div>' +
             '<div class="body">' +
             '<div class="who-line"><strong>' + esc(who.name || 'opsAi') + '</strong></div>' +
-            (list.length ? '' : '<div class="text">Say it, add a photo, or tap the mic.</div>') +
+            (list.length ? '' : '<div class="close-scene" data-close-scene></div><p class="close-caption">A photo, a bill, or the day’s numbers. Reply OK to save.</p><div class="text">Say it, add a photo, or tap the mic.</div>') +
             '</div></div>';
         const picks = document.getElementById('openPicks');
         const waiting = list.length && list[list.length - 1].text === 'Thinking…';
         if (picks) picks.innerHTML = openPicks(waiting);
         if (!list.length) {
             msgs.innerHTML = banner;
+            if (window.opsCloseScene) window.opsCloseScene(msgs.querySelector('[data-close-scene]'));
             return;
         }
         msgs.innerHTML = list.map(function (m, i) {
@@ -936,6 +939,17 @@
         document.getElementById('app').innerHTML = html;
         renderMessages();
         bindComposer();
+        if (openingQuestion) {
+            const ta = document.querySelector('#crewForm textarea');
+            if (ta) {
+                ta.value = openingQuestion.slice(0, 500);
+                openingQuestion = '';
+                resizeComposer(ta);
+                const send = document.getElementById('crewSend');
+                if (send) send.disabled = !ta.value.trim();
+                ta.focus();
+            }
+        }
         bindPicks();
         bindMic();
         bindConfirm();

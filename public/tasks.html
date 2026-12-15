@@ -20,9 +20,9 @@
     <link rel="apple-touch-startup-image" href="/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
-    <link rel="stylesheet" href="/app-shell.css?v=14">
+    <link rel="stylesheet" href="/app-shell.css?v=15">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=19"></script>
+    <script src="/app-shell.js?v=21"></script>
     <title>opsAi · Admin</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -751,7 +751,6 @@
     };
 
     // The business's shifts and hours are what place the starter tasks. Until they are set, point the owner at the setup steps.
-    const SUGGESTED_VENDORS = [{ name: 'HLA', category: 'cigarettes' }, { name: 'ABC', category: 'drinks' }, { name: 'RPS', category: 'auto' }];
     const DEFAULT_VENDOR_CATEGORIES = [
         { id: 'cigarettes', label: 'Cigarettes / tobacco' }, { id: 'drinks', label: 'Drinks' }, { id: 'snacks', label: 'Snacks' },
         { id: 'candy', label: 'Candy' }, { id: 'lottery', label: 'Lottery' }, { id: 'auto', label: 'Auto / automotive' },
@@ -767,10 +766,10 @@
 
     function vendorsCard() {
         if (board.modules && board.modules.vendors === false && !board.canEdit) return '';
-        const list = (board.vendors && board.vendors.length) ? board.vendors : (board.canEdit ? SUGGESTED_VENDORS : []);
+        const list = (board.vendors && board.vendors.length) ? board.vendors : [];
         if (!board.canEdit && list.length === 0) return '';
         const rows = list.map(function (v, i) {
-            return '<div class="vendor-row"><input type="text" maxlength="40" name="vendorName" placeholder="HLA" value="' + esc(v.name) + '"' + (board.canEdit ? '' : ' disabled') + '>' +
+            return '<div class="vendor-row"><input type="text" maxlength="40" name="vendorName" placeholder="Supplier" value="' + esc(v.name) + '"' + (board.canEdit ? '' : ' disabled') + '>' +
                 '<select name="vendorCategory"' + (board.canEdit ? '' : ' disabled') + '>' + vendorCategoryOptions(v.category) + '</select>' +
                 (board.canEdit ? '<button type="button" class="small" data-remove-vendor="' + i + '">Remove</button>' : '') + '</div>';
         }).join('');
@@ -1563,7 +1562,7 @@
                 '<div class="card">' + (channelsCard(only) || '<p class="muted">Owners and managers connect tools for this business.</p>') + '</div>';
         }
         const team = peopleTeam();
-        const vendorCount = ((board.vendors && board.vendors.length) ? board.vendors : (board.canEdit ? SUGGESTED_VENDORS : [])).filter(function (v) { return v.name; }).length;
+        const vendorCount = ((board.vendors && board.vendors.length) ? board.vendors : []).filter(function (v) { return v.name; }).length;
         const groups = {};
         board.templates.forEach(function (t) { const g = t.shift || 'No shift label'; (groups[g] = groups[g] || []).push(t); });
 

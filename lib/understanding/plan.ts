@@ -18,6 +18,7 @@ import {
   describeDepositRule,
   formatMoney,
   inferDepositRules,
+  explicitStoreName,
   matchStore,
   matchStoreFromText,
   worstStatus,
@@ -370,14 +371,16 @@ export function scheduleGroupMessage(payload: Record<string, unknown>, storeName
   return scheduleSheetMessage(payload, storeName);
 }
 
-/** A short receipt for photos that wait for the daily text: what was seen, nothing to confirm. */
-function awaitingTextLines(report: DailyCloseReport, storeName: string, warning: Check | null): string[] {
-  const seen: string[] = [];
-  if (report.fuelGallons != null) seen.push(`${report.fuelGallons.toLocaleString('en-US', { maximumFractionDigits: 3 })} gal`);
-  if (report.cashSales != null) seen.push(`cash ${formatMoney(report.cashSales)}`);
-  if ((report.cardSales ?? 0) > 0) seen.push(`credit ${formatMoney(report.cardSales as number)}`);
+/** A short receipt for photos that wait for the daily text: the sales lines, nothing to confirm. */
+function awaitingTextLines(
+  report: DailyCloseReport,
+  storeName: string,
+  warning: Check | null,
+  perGallon: number | null
+): string[] {
   return [
-    `📷 ${storeName} · ${dateLabel(report.reportDate)}${seen.length ? ` — ${seen.join(', ')}` : ''}`,
+    `📷 ${storeName} · ${dateLabel(report.reportDate)}`,
+    ...saleReceiptLines(report, perGallon),
     ...(warning?.id === 'store_not_named'
       ? ['No store name on this sheet — I will match it to the daily text by its numbers.']
       : warning
@@ -482,7 +485,7 @@ function dailyCloseLines(
 }
 
 function invoiceLines(invoice: Invoice, storeName: string, checks: Check[], today?: string): string[] {
-  const lines = [`🧾 Invoice · ${invoice.vendorName ?? 'Unknown vendor'} · ${storeName}`];
+  const lines = [storeName, `🧾 Invoice · ${invoice.vendorName ?? 'Unknown vendor'}`];
   const facts = [`Total ${formatMoney(invoice.total)}`];
   if (invoice.lineItems.length > 0) {
     facts.push(`${invoice.lineItems.length} line${invoice.lineItems.length === 1 ? '' : 's'}`);
@@ -596,6 +599,18 @@ interface ResolvedStore {
 function resolveStore(hint: string | null | undefined, ctx: PlanContext): ResolvedStore {
   const primary = ctx.profiles.find((p) => p.storeId === ctx.primaryStoreId) ?? null;
   const primaryName = primary?.storeName ?? ctx.primaryStoreId;
+  const directedName = explicitStoreName(ctx.messageText);
+  if (directedName) {
+    const directed = matchStore(directedName, ctx.profiles);
+    if (directed.profile && !directed.ambiguous) {
+      return {
+        storeId: directed.profile.storeId,
+        storeName: directed.profile.storeName,
+        profile: directed.profile,
+        warning: null,
+      };
+    }
+  }
   const trimmed = hint?.trim();
   // Caption name first (Denville under the photo). If none, the POS header / address (Greenpond Exxon).
   const caption = matchStoreFromText(ctx.messageText, ctx.profiles);
@@ -635,7 +650,9 @@ function resolveStore(hint: string | null | undefined, ctx: PlanContext): Resolv
         ? {
             id: 'store_not_named',
             status: 'warn',
-            message: `No store name found, so this is under ${primaryName}. CANCEL and resend with the store name if that is wrong.`,
+            message: `No store name found, so this is under ${primaryName}. Say the store if that is wrong, like: save it to ${
+              ctx.profiles.find((p) => p.storeId !== ctx.primaryStoreId)?.storeName ?? 'the store name'
+            }.`,
           }
         : null,
     };
@@ -769,7 +786,7 @@ export function planUnderstanding(understanding: Understanding, ctx: PlanContext
           existing?.textReport
         );
         const lines = awaitingText
-          ? awaitingTextLines(merged, store.storeName, store.warning)
+          ? awaitingTextLines(merged, store.storeName, store.warning, store.profile?.gallonCommission ?? null)
           : dailyCloseLines(
               merged,
               store.storeName,
@@ -828,11 +845,8 @@ export function planUnderstanding(understanding: Understanding, ctx: PlanContext
         ...(dateCheck && dateCheck.id !== 'date_missing' ? [dateCheck] : []),
         ...checkInvoice(invoice),
       ];
-      const header = updatesActionId
-        ? `🧾 Payment on ${invoice.vendorName ?? 'vendor'} · ${store.storeName}`
-        : `🧾 Invoice · ${invoice.vendorName ?? 'Unknown vendor'} · ${store.storeName}`;
       const lines = invoiceLines(invoice, store.storeName, checks, today);
-      if (updatesActionId) lines[0] = header;
+      if (updatesActionId) lines[1] = `🧾 Payment on ${invoice.vendorName ?? 'vendor'}`;
       const review = invoiceReviewFields(cleanReview(understanding.needsReview), invoice);
       return {
         entries: [
@@ -1121,7 +1135,7 @@ function orderReplyFooter(entry: PlannedEntry): string {
   const name = String(entry.payload.vendor ?? '').trim();
   const catalog = Array.isArray(entry.payload.vendors_catalog) ? (entry.payload.vendors_catalog as StoreVendor[]) : [];
   const example = catalogHasVendor({ name }, catalog) ? name : 'HLA';
-  return `Reply OK if this is right, FIX vendor ${example}, or CANCEL.`;
+  return `Reply OK if this is right. Or say the store (save it to the right one) or FIX vendor ${example}. CANCEL to drop it.`;
 }
 
 export function formatEntriesReply(all: PlannedEntry[]): string {

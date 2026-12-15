@@ -251,11 +251,16 @@
     try { q = new URLSearchParams(location.search); } catch (e) { q = new URLSearchParams(); }
     if (p === '/crew' || p === '/chat') return 'chat';
     if (p === '/today') return 'today';
-    if (p === '/billing' || p === '/more' || p === '/tasks') return 'profile';
+    if (p === '/more') return 'profile';
+    if (p === '/billing') return 'settings';
+    if (p === '/tasks') return q.get('view') === 'setup' ? 'team' : 'operations';
     if (p === '/dashboard') {
       var page = q.get('page') || '';
-      if (page === 'sales' || page === 'inbox') return 'closes';
-      return 'finances';
+      if (page === 'sales' || page === 'inbox' || page === 'orders') return 'sales';
+      if (page === 'invoices' || page === 'expenses' || page === 'paidouts') return 'finances';
+      if (page === 'summary') return 'reports';
+      if (page === 'settings') return 'settings';
+      return 'overview';
     }
     return '';
   }
@@ -308,13 +313,17 @@
       );
     }
     rail.innerHTML =
-      '<a class="rail-brand" href="' + withParams('/today') + '" title="opsAi">' +
+      '<a class="rail-brand" href="' + withParams('/dashboard') + '" title="OpsAI">' +
         '<img src="/logo.jpg" alt="">' +
-        '<span>opsAi</span></a>' +
-      item(withParams('/today'), 'today', 'Today', railIcon('<circle cx="12" cy="12" r="3.5"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/>')) +
-      item(withParams('/crew'), 'chat', 'Chat', railIcon('<path d="M6 6h12v8H9l-3 3z"/>')) +
-      item(withParams('/dashboard', { page: 'sales' }), 'closes', 'Sales', railIcon('<path d="M6 4h9a3 3 0 0 1 3 3v13H9a3 3 0 0 0-3 3z"/><path d="M6 4v16"/>')) +
+        '<span>OpsAI</span></a>' +
+      item(withParams('/dashboard'), 'overview', 'Overview', railIcon('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>')) +
+      item(withParams('/crew'), 'chat', 'AI Assistant', railIcon('<path d="M12 3l1.2 3.6L17 8l-3.8 1.4L12 13l-1.2-3.6L7 8l3.8-1.4z"/><path d="M6 16h12"/>')) +
+      item(withParams('/dashboard', { page: 'sales' }), 'sales', 'Sales & Revenue', railIcon('<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>')) +
       item(withParams('/dashboard', { page: 'invoices' }), 'finances', 'Finances', railIcon('<rect x="4" y="6" width="16" height="13" rx="2"/><path d="M4 11h16M8 15h5"/>')) +
+      item(withParams('/tasks'), 'operations', 'Operations', railIcon('<path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>')) +
+      item(withParams('/tasks', { view: 'setup' }), 'team', 'Team & Scheduling', railIcon('<path d="M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1"/><circle cx="9.5" cy="8" r="3"/><path d="M20 8v6M17 11h6"/>')) +
+      item(withParams('/dashboard', { page: 'summary' }), 'reports', 'Reports & Analytics', railIcon('<path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/>')) +
+      item(withParams('/dashboard', { page: 'settings' }), 'settings', 'Settings', railIcon('<circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>')) +
       '<div class="rail-spacer"></div>' +
       '<div class="rail-foot">' +
         '<a class="rail-profile" id="opsaiProfileBtn" href="' + withParams('/tasks', { view: 'setup' }) + '"' + (current === 'profile' ? ' aria-current="page"' : '') + '>' +

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#0b1f17">
+    <meta name="theme-color" content="#eef1f4">
     <meta name="color-scheme" content="light">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -19,69 +19,52 @@
     <title>Start — opsAi</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        :root {
-            /* Dark shell overrides shared light tokens from /app-ui.css */
-            --bg: #0b1f17;
-            --bg-card: #102820;
-            --text: #f4faf6;
-            --text-muted: #9bb5a8;
-            --primary-dark: #1ebe57;
-            --line: rgba(255,255,255,0.12);
-            --error: #ff8a80;
-            --email-link: #7dd3a7;
-        }
-        body {
-            font-family: var(--font);
-            background:
-                radial-gradient(ellipse 80% 50% at 50% -10%, rgba(37, 211, 102, 0.22), transparent 55%),
-                var(--bg);
-            color: var(--text);
-            min-height: 100vh;
-            min-height: 100dvh;
-            display: flex;
-            flex-direction: column;
-            padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
-        }
-        .top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 28px;
-        }
-        .logo-link {
-            display: inline-flex;
-            align-items: center;
-            text-decoration: none;
-            line-height: 0;
-        }
-        .logo-link img {
-            height: 36px;
-            width: auto;
-            max-width: 180px;
-            border-radius: 6px;
-        }
-        .shell {
+        .auth-container {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-card);
+            padding: 36px 32px;
             width: 100%;
             max-width: 420px;
-            margin: auto;
+            margin-top: auto;
+            margin-bottom: auto;
         }
-        .panel h1 {
-            font-size: clamp(1.75rem, 5vw, 2.15rem);
+        .logo-link {
+            display: block;
+            width: fit-content;
+            margin: 0 auto 24px;
+            line-height: 0;
+            text-decoration: none;
+        }
+        .logo-link img {
+            height: 52px;
+            width: auto;
+            max-width: 280px;
+        }
+        .panel h1,
+        .email-form h1 {
+            font-size: clamp(1.5rem, 4vw, 1.85rem);
             font-weight: 700;
-            letter-spacing: -0.02em;
+            letter-spacing: var(--title-tracking);
+            color: var(--text);
+            line-height: 1.2;
             margin-bottom: 8px;
+            text-align: center;
         }
-        .panel .sub {
-            color: var(--text-muted);
-            font-size: 1.02rem;
-            line-height: 1.45;
+        .panel .sub,
+        .email-form .sub {
+            color: var(--text-light);
+            font-size: 16px;
+            line-height: 1.5;
             margin-bottom: 28px;
+            text-align: center;
         }
         .error-message {
-            background: rgba(255, 138, 128, 0.12);
+            background: #fef2f2;
             color: var(--error);
             padding: 12px 14px;
-            border-radius: 10px;
+            border-radius: var(--radius-sm);
             margin-bottom: 18px;
             font-size: 14px;
             display: none;
@@ -90,29 +73,29 @@
         .btn-primary {
             width: 100%;
             border: none;
-            border-radius: 12px;
-            padding: 16px 18px;
-            font-size: 1.05rem;
+            border-radius: var(--radius-pill);
+            padding: 14px 20px;
+            font-size: 16px;
             font-weight: 700;
+            font-family: inherit;
             cursor: pointer;
             background: var(--primary);
-            color: #062816;
-            transition: transform 0.15s, background 0.15s, opacity 0.15s;
+            color: #fff;
+            min-height: 50px;
         }
         .btn-primary:hover:not(:disabled) {
             background: var(--primary-dark);
-            transform: translateY(-1px);
         }
         .btn-primary:disabled {
             opacity: 0.55;
             cursor: not-allowed;
-            transform: none;
         }
         .hint {
             margin-top: 14px;
-            color: var(--text-muted);
-            font-size: 0.9rem;
+            color: var(--text-light);
+            font-size: 14px;
             line-height: 1.45;
+            text-align: center;
         }
         .hint strong { color: var(--text); font-weight: 600; }
         .divider {
@@ -120,97 +103,120 @@
             align-items: center;
             gap: 14px;
             margin: 28px 0 18px;
-            color: var(--text-muted);
-            font-size: 0.85rem;
+            color: var(--text-light);
+            font-size: 13px;
         }
         .divider::before, .divider::after {
             content: "";
             flex: 1;
             height: 1px;
-            background: var(--line);
+            background: var(--border);
         }
         .email-toggle {
-            color: var(--email-link);
+            display: block;
+            width: 100%;
+            color: var(--primary);
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-pill);
+            font-size: 15px;
+            font-weight: 650;
+            font-family: inherit;
+            cursor: pointer;
+            min-height: 48px;
+            padding: 13px 20px;
+        }
+        .email-toggle:hover {
+            border-color: var(--primary);
+            background: var(--primary-soft);
+        }
+        #backPhone {
             background: none;
             border: none;
-            font-size: 1rem;
-            font-weight: 600;
-            cursor: pointer;
+            min-height: 0;
+            padding: 0;
+            width: auto;
             text-decoration: underline;
             text-underline-offset: 3px;
         }
+        #backPhone:hover { background: none; }
         .email-note {
             margin-top: 8px;
-            color: var(--text-muted);
-            font-size: 0.85rem;
+            color: var(--text-light);
+            font-size: 13px;
+            text-align: center;
         }
-        .email-form { display: none; margin-top: 8px; }
+        .email-form { display: none; }
         .email-form.show { display: block; }
         .form-group { margin-bottom: 16px; }
         .form-group label {
             display: block;
-            margin-bottom: 8px;
-            font-size: 0.9rem;
-            color: var(--text-muted);
+            margin-bottom: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-light);
         }
         .form-group input {
             width: 100%;
-            padding: 14px 16px;
-            border-radius: 12px;
-            border: 1px solid var(--line);
-            background: var(--bg-card);
+            padding: 12px 14px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--bg-light);
             color: var(--text);
             font-size: 16px;
+            font-family: inherit;
             min-height: 48px;
         }
         .form-group input:focus {
             outline: none;
-            border-color: rgba(37, 211, 102, 0.55);
+            border-color: var(--primary);
+            background: #fff;
+            box-shadow: var(--focus-ring);
         }
         .loading {
             display: none;
             text-align: center;
             margin-top: 16px;
-            color: var(--text-muted);
-            font-size: 0.95rem;
+            color: var(--text-light);
+            font-size: 15px;
         }
         .loading.show { display: block; }
         .auth-footer {
-            margin-top: 28px;
+            margin-top: 24px;
             text-align: center;
-            color: var(--text-muted);
-            font-size: 0.92rem;
+            color: var(--text-light);
+            font-size: 14px;
         }
         .auth-footer a {
-            color: var(--email-link);
+            color: var(--primary);
             font-weight: 600;
             text-decoration: none;
         }
-        .steps {
-            display: none;
-            margin-top: 8px;
-        }
+        .auth-footer a:hover { text-decoration: underline; }
+        .steps { display: none; margin-top: 16px; }
         .steps.show { display: block; }
         .step-card {
-            background: var(--bg-card);
-            border: 1px solid var(--line);
-            border-radius: 14px;
-            padding: 16px 18px;
-            margin-bottom: 12px;
+            background: var(--bg-light);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px 16px;
+            margin-bottom: 10px;
         }
         .step-card strong {
             display: block;
             margin-bottom: 4px;
+            color: var(--text);
         }
-        .step-card span { color: var(--text-muted); font-size: 0.92rem; }
+        .step-card span { color: var(--text-light); font-size: 14px; line-height: 1.45; }
+        @media (max-width: 480px) {
+            .auth-container { padding: 28px 20px; }
+        }
     </style>
 </head>
-<body>
+<body class="ops-auth-page">
     <div id="appSplash" aria-hidden="true"><img src="/icon-192.png" alt=""><span>opsAi</span></div>
-    <div class="top">
+    <div class="auth-container">
         <a href="/" class="logo-link"><img src="/logo.jpg" alt="opsAi"></a>
-    </div>
-    <div class="shell">
         <div class="panel" id="phonePanel">
             <h1>What's your WhatsApp?</h1>
             <p class="sub">We'll open chat so you can send <strong style="color:var(--text)">Login</strong> — then tap the link we reply with. No password.</p>
@@ -240,8 +246,9 @@
         </div>
 
         <div class="email-form" id="emailFormWrap">
-            <h1 style="font-size:1.6rem;margin-bottom:8px;">Sign in with email</h1>
-            <p class="sub" style="margin-bottom:20px;">Password accounts stay available.</p>
+            <h1>Sign in with email</h1>
+            <p class="sub">Password accounts stay available.</p>
+            <div class="error-message" id="emailError" role="alert"></div>
             <form id="loginForm">
                 <div class="form-group">
                     <label for="email">Email</label>
@@ -269,12 +276,30 @@
         const params = new URLSearchParams(window.location.search);
         let waDeepLink = null;
 
+        const emailError = document.getElementById('emailError');
+
         function showError(msg) {
-            errorMessage.textContent = msg;
-            errorMessage.classList.add('show');
+            const emailOn = document.getElementById('emailFormWrap').classList.contains('show');
+            const target = emailOn ? emailError : errorMessage;
+            [errorMessage, emailError].forEach((el) => {
+                if (el === target) {
+                    el.textContent = msg;
+                    el.classList.add('show');
+                } else {
+                    el.textContent = '';
+                    el.classList.remove('show');
+                }
+            });
         }
 
-        async function enterApp(data) {
+        function clearError() {
+            [errorMessage, emailError].forEach((el) => {
+                el.textContent = '';
+                el.classList.remove('show');
+            });
+        }
+
+        async function enterApp(data, dest) {
             if (data && data.user) {
                 try { localStorage.setItem('user', JSON.stringify(data.user)); } catch (e) {}
             }
@@ -291,11 +316,11 @@
                     return;
                 }
             } catch (_) {}
-            window.location.href = '/crew';
+            window.location.href = dest || '/dashboard';
         }
 
         async function signIn(body) {
-            errorMessage.classList.remove('show');
+            clearError();
             submitBtn.disabled = true;
             loading.classList.add('show');
             loading.textContent = body.link || body.phone ? 'Opening chat…' : 'Signing in...';
@@ -307,7 +332,7 @@
                 });
                 const data = await response.json();
                 if (response.ok && data.success) {
-                    await enterApp(data);
+                    await enterApp(data, body.link || body.phone ? '/crew' : '');
                     return;
                 }
                 showError(data.error || 'Login failed. Please try again.');
@@ -385,7 +410,7 @@
             signIn({ phone: phoneTok });
         } else {
             fetch('/api/auth/me').then((res) => {
-                if (res.ok) window.location.href = '/crew';
+                if (res.ok) window.location.href = '/dashboard';
             }).catch(function () {});
             loadWhatsAppStart();
         }
