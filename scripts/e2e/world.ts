@@ -21,6 +21,8 @@ dotenv.config();
 // Safety first: this tool must never touch the real database or send a real message.
 delete process.env.DATABASE_URL;
 delete process.env.DIRECT_URL;
+delete process.env.UPSTASH_REDIS_REST_URL;
+delete process.env.UPSTASH_REDIS_REST_TOKEN;
 delete process.env.WHATSAPP_ACCESS_TOKEN;
 process.env.OPENAI_EXTRACTION_MODEL ||= 'gpt-4.1';
 process.env.OPENAI_TRANSCRIPTION_MODEL ||= 'gpt-4o-mini-transcribe';
@@ -324,6 +326,9 @@ M._load = function (request: string, ...rest: unknown[]) {
     };
     return {
       sendWhatsAppMessage,
+      // The replay transport accepts direct text and has no held deliveries.
+      sendWhatsAppTextOrTemplate: sendWhatsAppMessage,
+      releaseHeldMessages: async () => 0,
       sendWhatsAppGroupMessage,
       postToStoreGroups,
       managerPhonesForStore,
@@ -661,6 +666,8 @@ export function createWorld(mode: AiMode): World {
         actual: {
           httpStatus,
           replies: sent.filter((s) => !s.to.startsWith('group:')).map((s) => s.message),
+          escalatedTasks: db.taskRun.rows.filter(r => r.escalatedAt).length,
+          staffMessages: sent.filter((s) => s.to === PHONES.staff).map((s) => s.message),
           groupPosts: sent.filter((s) => s.to.startsWith('group:')).map((s) => s.message),
           entries: newRows.map(entryView),
           status: { PENDING: count('PENDING'), CONFIRMED: count('CONFIRMED'), CANCELLED: count('CANCELLED') },

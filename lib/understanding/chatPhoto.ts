@@ -59,7 +59,7 @@ export async function answerChatPhoto(
   const budget = await checkAiBudget(prisma, input.storeId, now);
   if (!budget.allowed) return { answer: BUDGET_REPLY, needsConfirmation: false };
 
-  const profiles = await loadStoreProfiles(prisma, input.storeId, { includeOwnerSiblings: true });
+  const profiles = await loadStoreProfiles(prisma, input.storeId, { includeOwnerSiblings: false });
   const usage: AiUsageRecord[] = [];
   let understanding;
   try {

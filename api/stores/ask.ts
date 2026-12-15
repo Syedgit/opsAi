@@ -144,10 +144,10 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       const phone = webChatPhone(access.user.userId);
       const result =
         decision === 'confirm'
-          ? await confirmLatestReport(prisma, phone)
+          ? await confirmLatestReport(prisma, phone, null, storeId)
           : decision === 'cancel'
-            ? await cancelLatestReport(prisma, phone)
-            : await correctLatestReport(prisma, phone, question.trim().split(/\s+/).slice(1));
+            ? await cancelLatestReport(prisma, phone, storeId)
+            : await correctLatestReport(prisma, phone, question.trim().split(/\s+/).slice(1), storeId);
       res.status(200).json({
         success: true,
         enrolled: booksEnrolled,

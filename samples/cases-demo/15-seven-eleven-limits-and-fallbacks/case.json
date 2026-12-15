@@ -35,8 +35,9 @@
       "at": "2026-10-26T10:00:30-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "1. ❗[FS6] Date labels",
           "send a photo",
           "2. [FS5] Cold holding temperature",

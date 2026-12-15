@@ -19,7 +19,7 @@
       "expect": {
         "replyContains": ["Saved", "Sales:", "Lays $142", "Posted to the group"],
         "groupPosts": 1,
-        "groupPostContains": ["Rockaway", "Sales:", "Lays $142", "private link"],
+        "groupPostContains": ["Rockaway", "Sales:", "Lays $142", "chat on your computer"],
         "groupPostNotContains": ["/login?wa="],
         "status": { "PENDING": 0, "CONFIRMED": 1 }
       }

@@ -76,3 +76,21 @@ describe('getLatestPendingBatch', () => {
     expect(batch.map((r) => r.actionId)).toEqual(['a', 'b']);
   });
 });
+
+describe('pending draft scope', () => {
+  const rows = ['B', 'A'].map(storeId => ({ storeId, messageIdInbound: 'shared', payloadJson: {} }));
+  it('scopes both web lookups and preserves multi-location WhatsApp batches', async () => {
+    const findMany = jest.fn(async ({ where }) => rows.filter(r => !where.storeId || r.storeId === where.storeId));
+    const db = { pendingActions: { findMany } } as never;
+    expect(await getLatestPendingBatch(db, '+15550001111', 'A')).toEqual([rows[1]]);
+    expect(findMany.mock.calls.map(([query]) => query.where.storeId)).toEqual(['A', 'A']);
+    expect(await getLatestPendingBatch(db, '+15550001111')).toEqual(rows);
+  });
+
+  it('never groups unrelated drafts without an inbound ID', async () => {
+    const drafts = rows.map(row => ({ ...row, messageIdInbound: null }));
+    const findMany = jest.fn().mockResolvedValue(drafts);
+    expect(await getLatestPendingBatch({ pendingActions: { findMany } } as never, '+15550001111')).toEqual([drafts[0]]);
+    expect(findMany).toHaveBeenCalledTimes(1);
+  });
+});

@@ -10,7 +10,7 @@
       "expect": {
         "replyCount": 1,
         "replyContains": [
-          "Store not linked"
+          "I don't recognize this number yet"
         ],
         "status": {
           "PENDING": 0

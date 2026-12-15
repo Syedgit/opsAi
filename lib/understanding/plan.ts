@@ -178,7 +178,7 @@ function checkLine(check: Check): string | null {
       : null;
   }
   let text = `⚠️ ${check.message}`;
-  if (check.expected != null && check.actual != null && check.difference != null) {
+  if (!check.id.startsWith('stated_hours_') && check.expected != null && check.actual != null && check.difference != null) {
     text += ` Expected ${formatMoney(check.expected)}, found ${formatMoney(check.actual)}.`;
   }
   return text;

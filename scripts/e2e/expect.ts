@@ -157,6 +157,24 @@ export function checkStep(expected: StepExpect | undefined, actual: StepActual):
     if (allReplies.includes(text.toLowerCase())) v.failures.push(`reply should NOT contain "${text}"`);
   }
 
+  if (expected.escalatedTasks !== undefined) {
+    v.checked += 1;
+    if (expected.escalatedTasks !== actual.escalatedTasks) v.failures.push(`expected ${expected.escalatedTasks} escalated tasks, got ${actual.escalatedTasks}`);
+  }
+  const staff = actual.staffMessages ?? [];
+  if (expected.staffMessages !== undefined) {
+    v.checked += 1;
+    if (staff.length !== expected.staffMessages) v.failures.push(`expected ${expected.staffMessages} staff messages, got ${staff.length}`);
+  }
+  const staffText = staff.join('\n').toLowerCase();
+  for (const text of expected.staffMessageContains ?? []) {
+    v.checked += 1;
+    if (!staffText.includes(text.toLowerCase())) v.failures.push(`staff message should contain "${text}"`);
+  }
+  for (const text of expected.staffMessageNotContains ?? []) {
+    v.checked += 1;
+    if (staffText.includes(text.toLowerCase())) v.failures.push(`staff message should not contain "${text}"`);
+  }
   const groupText = actual.groupPosts.join('\n---\n').toLowerCase();
   if (expected.groupPosts !== undefined) {
     v.checked += 1;

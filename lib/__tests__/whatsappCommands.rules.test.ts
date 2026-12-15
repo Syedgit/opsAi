@@ -222,7 +222,7 @@ describe('OK posts an end-of-day wrap-up', () => {
       const result = await handleWhatsAppCommand(prisma, PHONE, 'OK');
       const privateText = (sendWhatsAppMessage as jest.Mock).mock.calls.map((c) => String(c[2])).find((t) => t.includes('/login?wa='));
       expect(privateText).toBeUndefined();
-      expect(result.message).toContain('dashboard on your computer');
+      expect(result.message).toContain('chat on your computer');
       expect(result.message).not.toContain('1:1 chat');
     } finally {
       if (prevApp === undefined) delete process.env.APP_URL;
@@ -300,6 +300,7 @@ describe('RULE command', () => {
 });
 
 describe('invoice remaining', () => {
+  afterEach(() => { jest.useRealTimers(); });
   it('recognises DUE as a command', () => {
     expect(isWhatsAppCommand('DUE')).toBe(true);
   });
@@ -365,6 +366,7 @@ describe('invoice remaining', () => {
       'S001',
       'INVOICE_EXPENSE'
     );
+    jest.useFakeTimers().setSystemTime(new Date('2026-11-13T15:00:00Z'));
     const { prisma } = makePrisma({ pending: [payment] });
     (prisma.pendingActions.findFirst as jest.Mock).mockImplementation(async ({ where }: { where: { actionId?: string } }) => {
       if (where.actionId === 'inv-1') return original;

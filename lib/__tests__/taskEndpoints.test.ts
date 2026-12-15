@@ -17,6 +17,8 @@ const tick = jest.fn();
 jest.mock('@prisma/client', () => ({
   PrismaClient: function PrismaClient() {
     return {
+      user: { findUnique: jest.fn().mockResolvedValue({ plan: 'standard' }) },
+      gmailConnection: { findUnique: jest.fn().mockResolvedValue(null) },
       userStore: { findFirst: userStoreFindFirst, findMany: jest.fn().mockResolvedValue([]) },
       userDirectory: { findMany: jest.fn().mockResolvedValue([]) },
       storeConfig: { findUnique: storeFindUnique, update: storeUpdate },
@@ -30,7 +32,7 @@ jest.mock('../tasks/pdfText', () => ({
   extractPdfText: (...args: unknown[]) => pdfText(...args),
   NotAPdfError: class NotAPdfError extends Error {},
 }));
-jest.mock('../tasks/tick', () => ({ runTaskTick: (...args: unknown[]) => tick(...args) }));
+jest.mock('../tasks/tick', () => ({ diagnoseTaskAlertDelivery: async () => ({}), runTaskTick: (...args: unknown[]) => tick(...args) }));
 const proposeMap = jest.fn();
 jest.mock('../understanding/proposePictureMap', () => ({
   proposePictureMapFromPhoto: (...args: unknown[]) => proposeMap(...args),
@@ -67,7 +69,7 @@ describe('Tasks API', () => {
   beforeEach(() => {
     [userStoreFindFirst, storeFindUnique, storeUpdate, templateFindMany, templateCreate, templateCount, runFindMany, runFindFirst, runUpdate, reportFindFirst, reportCreate, pdfText, tick].forEach((m) => m.mockReset());
     reportFindFirst.mockResolvedValue(null);
-    storeFindUnique.mockResolvedValue({ storeName: 'Rockaway', timezone: 'America/New_York' });
+    storeFindUnique.mockResolvedValue({ storeName: 'Rockaway', timezone: 'America/New_York', setupJson: { storeType: 'seven_eleven', open24h: true, fuel: false, shifts: [{ name: 'Morning', start: '06:00' }] } });
     templateFindMany.mockResolvedValue([]);
     runFindMany.mockResolvedValue([]);
     templateCount.mockResolvedValue(0);
@@ -75,7 +77,7 @@ describe('Tasks API', () => {
 
   it('predicts an inspection result from the store\'s own tasks and runs', async () => {
     userStoreFindFirst.mockResolvedValue({ role: 'STAFF' });
-    templateFindMany.mockResolvedValue([{ id: 't1', standardId: 'FS6', points: 50, active: true }]);
+    templateFindMany.mockResolvedValue([{ startTime: '09:00', daysOfWeek: [1], monthDays: [1], id: 't1', standardId: 'FS6', points: 50, active: true }]);
     runFindMany.mockResolvedValue([
       { templateId: 't1', status: 'MISSED', outcome: null, dueAt: new Date(Date.now() - 3 * 3600e3), localDate: '2026-10-26', lateAfterMinutes: 60 },
     ]);
@@ -90,7 +92,7 @@ describe('Tasks API', () => {
 
   it('uses the latest run of a monthly task even when it ran more than two weeks ago', async () => {
     userStoreFindFirst.mockResolvedValue({ role: 'STAFF' });
-    templateFindMany.mockResolvedValue([{ id: 'm1', standardId: 'BOH2', points: 2, active: true, frequency: 'monthly' }]);
+    templateFindMany.mockResolvedValue([{ startTime: '09:00', daysOfWeek: [1], monthDays: [1], id: 'm1', standardId: 'BOH2', points: 2, active: true, frequency: 'monthly' }]);
     runFindMany.mockResolvedValue([]);
     runFindFirst.mockResolvedValue({ id: 'old', templateId: 'm1', status: 'DONE', outcome: 'pass', dueAt: new Date(Date.now() - 20 * 86400000), localDate: '2026-10-01', lateAfterMinutes: 60 });
     const { body } = await asUser('GET', undefined, { view: 'inspection' });
@@ -142,7 +144,7 @@ describe('Tasks API', () => {
       userStoreFindFirst.mockResolvedValue({ role: 'MANAGER' });
       pdfText.mockResolvedValue(REPORT);
       templateCreate.mockResolvedValue({ id: 'new' });
-      templateFindMany.mockResolvedValue([{ standardId: 'FS5', active: true }]);
+      templateFindMany.mockResolvedValue([{ startTime: '09:00', daysOfWeek: [1], monthDays: [1], standardId: 'FS5', active: true }]);
     });
 
     it('previews what it found without changing anything', async () => {
@@ -339,11 +341,11 @@ describe('Store setup (type, hours, shifts)', () => {
     const types = body.storeTypes as Array<{ id: string; label: string; blurb: string; defaults: { open24h: boolean }; modules?: { vendors?: boolean; samples?: boolean } }>;
     expect(types.map((t) => t.id)).toEqual(['seven_eleven', 'convenience', 'gas_station', 'office', 'shipping', 'real_estate', 'appointments', 'personal', 'other']);
     expect(types[0]).toMatchObject({ label: '7-Eleven', defaults: { open24h: true } });
-    expect(types[2]).toMatchObject({ label: 'Gas station' });
+    expect(types[2]).toMatchObject({ label: 'Gas station (with or without a shop)' });
     expect(types.find((t) => t.id === 'shipping')).toMatchObject({ label: 'Shipping / UPS-style' });
     expect(types.find((t) => t.id === 'real_estate')?.modules).toMatchObject({ vendors: false, samples: false });
     expect(types.find((t) => t.id === 'convenience')?.modules).toMatchObject({ vendors: true, samples: true });
-    expect(types[types.length - 1].blurb.toLowerCase()).toMatch(/other business/);
+    expect(types[types.length - 1]).toMatchObject({ id: 'other', label: 'Other business' });
     const presets = body.pictureTemplatePresets as Array<{ id: string; title: string }>;
     expect(presets.map((p) => p.id)).toEqual([
       'exxon_store_close',
@@ -379,7 +381,7 @@ describe('Store setup (type, hours, shifts)', () => {
     const list = body.suggestions as Array<{ presetId: string; recommended: boolean; scheduleText: string; shift: string | null }>;
     const hands = list.find((s) => s.presetId === 'fs14-handwashing');
     expect(hands).toMatchObject({ recommended: true, shift: 'Morning' });
-    expect(hands?.scheduleText).toContain('11:30am');
+    expect(hands?.scheduleText).toContain('10:00am');
     expect(storeUpdate).not.toHaveBeenCalled();
     expect(templateCreate).not.toHaveBeenCalled();
   });
@@ -396,11 +398,11 @@ describe('Store setup (type, hours, shifts)', () => {
     const { status, body } = await asUser('POST', { action: 'setup_apply', setup, presetIds: ['fs14-handwashing', 'ic-restrooms'] });
     expect(status).toBe(200);
     expect(body).toMatchObject({ success: true, added: 2, skipped: 0 });
-    expect(storeUpdate).toHaveBeenCalledWith({ where: { storeId: 'S001' }, data: { setupJson: expect.objectContaining({ storeType: 'seven_eleven', open24h: true }) } });
+    expect(storeUpdate).toHaveBeenCalledWith({ where: { storeId: 'S001' }, data: { profileJson: expect.objectContaining({ agents: expect.any(Object) }), setupJson: expect.objectContaining({ storeType: 'seven_eleven', open24h: true }) } });
     const created = templateCreate.mock.calls.map((c) => c[0].data);
     expect(created.map((d) => [d.startTime, d.shift, d.storeId])).toEqual([
-      ['11:30', 'Morning', 'S001'],
-      ['01:00', 'Night', 'S001'],
+      ['10:00', 'Morning', 'S001'],
+      ['02:00', 'Night', 'S001'],
     ]);
   });
 

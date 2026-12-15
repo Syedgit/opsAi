@@ -10,6 +10,13 @@ import {
 } from '../aiChatAsk';
 
 describe('looksLikeAiChatQuestion', () => {
+  it('separates dated roster uploads from questions and shift changes', () => {
+    expect(looksLikeAiChatQuestion('Rockaway schedule week of 10/26. Maria Mon 9a-5p')).toBe(false);
+    expect(looksLikeAiChatQuestion('Rockaway week 10/26: Ali Mon 7a-3p. Sam Tue 9 to ?')).toBe(false);
+    expect(looksLikeAiChatQuestion('Who is on the schedule week of 10/26?')).toBe(true);
+    expect(looksLikeAiChatQuestion('Sam will work tomorrow 8am to 2pm')).toBe(true);
+  });
+
   it('accepts admin-style questions', () => {
     expect(looksLikeAiChatQuestion('How is the DMR looking?')).toBe(true);
     expect(looksLikeAiChatQuestion('what vendor invoices are still open')).toBe(true);

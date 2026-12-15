@@ -404,7 +404,7 @@ function place(t: TaskTemplateInput, setup: StoreSetup): Placed {
   let newStart = start;
   let newEnd = end;
   let shiftName = t.shift;
-  let midTimes: string[] | null = null;
+  const midTimes: string[] | null = null;
 
   const anchor = t.shift ? SHIFT_ANCHOR[t.shift] : undefined;
   const mids = usesShiftMiddle(t) ? shiftReminderTimes(setup, t.shift) : null;

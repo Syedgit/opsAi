@@ -7,13 +7,14 @@
       "name": "Owner sends a messy schedule",
       "text": "Rockaway week 10/26: Ali Mon-Sat 7a-3p. Maria Mon 9a-5p (total 40). Sam Tue 9 to ?",
       "expect": {
+        "replyNotContains": ["Expected $40", "found $8"],
         "replyContains": [
           "Ali 48h",
           "Maria 8h",
           "Over 40h this week: Ali 48h",
           "sheet says 40h",
           "Sam Tue",
-          "Please check: Sam Tue AM/PM"
+          "start or end time was not readable: Sam Tue"
         ],
         "entries": [
           {

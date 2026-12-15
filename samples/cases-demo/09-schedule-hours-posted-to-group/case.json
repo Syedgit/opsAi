@@ -74,15 +74,14 @@
       "expect": {
         "replyContains": [
           "Saved",
-          "Posted the hours to the Rockaway group"
+          "Posted this week's shifts to the Rockaway group"
         ],
         "groupPosts": 1,
         "groupPostContains": [
           "Rockaway",
-          "Maria 24h",
-          "Sam 6h (adjusted)",
-          "Ali 8h",
-          "Total 38h"
+          "Maria\nMon 9a–5p · Tue 9a–5p · Wed 9a–5p\n24h",
+          "Sam\nThu 2p–10p\n6h (adjusted)",
+          "Ali\nFri 10p–6a\n8h"
         ],
         "groupPostNotContains": [
           "$",

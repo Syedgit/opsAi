@@ -237,7 +237,7 @@ export async function sendTaskAlertTest(
     'When a shift task is due, staff get a WhatsApp message like this. Reply with the task number and proof (photo or “1 done”).',
   ].join('\n');
   const testTemplate = taskDueFallback(storeName, [{ title: 'opsAi test alert', dueAt: new Date() }], timeZone);
-  let sent = await deliverToStore(prisma, storeId, text, testTemplate);
+  const sent = await deliverToStore(prisma, storeId, text, testTemplate);
   let welcomed = 0;
   let hint = delivery.hint;
   // task_due can be missing on another Meta account; the welcome template still opens the window.

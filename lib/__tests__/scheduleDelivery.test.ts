@@ -38,7 +38,7 @@ function makePrisma(groups: unknown[] | Error) {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       update: jest.fn().mockResolvedValue({}),
     },
-    storeConfig: { findUnique: jest.fn().mockResolvedValue({ storeName: 'Rockaway', whatsappPhoneNumberId: 'PNID' }) },
+    storeConfig: { findMany: jest.fn().mockResolvedValue([{ storeId: 'S001', storeName: 'Rockaway' }]), findUnique: jest.fn().mockResolvedValue({ storeName: 'Rockaway', whatsappPhoneNumberId: 'PNID' }) },
     userStore: { findMany: jest.fn().mockResolvedValue([]) },
     userDirectory: { findMany: jest.fn().mockResolvedValue([]) },
     storeWhatsAppGroup: {
@@ -192,7 +192,7 @@ describe('deliverStoreMessage', () => {
       return [];
     });
     await expect(deliverStoreMessage(prisma, 'S005', 'hours for realestate')).resolves.toEqual({ posted: 1, via: 'direct' });
-    expect(post.mock.calls[0][1]).toMatchObject({ to: '17325557703', text: { body: 'hours for realestate' } });
+    expect(post.mock.calls[0][1]).toMatchObject({ to: '17325557703', text: { body: 'Rockaway\nhours for realestate' } });
     expect(post.mock.calls[0][1].recipient_type).toBeUndefined();
   });
 });

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-app-shell="app">
+<html lang="en" data-app-shell="workspace">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#111111">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="theme-color" content="#07283d">
     <meta name="color-scheme" content="light">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -14,9 +14,9 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <link rel="stylesheet" href="/app-shell.css?v=15">
     <link rel="stylesheet" href="/app-ui.css?v=6">
-    <script src="/app-shell.js?v=21"></script>
-    <script src="/close-scene.js?v=2"></script>
-    <title>opsAi · Chat</title>
+    <script src="/app-shell.js?v=22"></script>
+    <script src="/workspace.js?v=4"></script>
+    <title>OpsAI · Chat</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         html { -webkit-text-size-adjust: 100%; }
@@ -422,16 +422,35 @@
             .composer-wrap { padding-left: 12px; padding-right: 12px; }
         }
     </style>
+    <link rel="stylesheet" href="/workspace.css?v=4">
 </head>
 <body>
     <div id="appSplash" aria-hidden="true"><img src="/icon-192.png" alt=""><span>opsAi</span></div>
-    <div class="topbar">
-        <h1 id="topLead">Chat <span class="lead-meta" id="topRole"></span></h1>
+    <button id="shade" hidden aria-label="Close navigation"></button>
+    <aside id="rail" aria-label="Workspace">
+        <div class="wordmark"><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><g fill="#46dcc6"><rect x="8" y="20" width="5" height="10" rx="1"/><rect x="17" y="13" width="5" height="15" rx="1"/><rect x="26" y="5" width="5" height="19" rx="1"/></g><path d="M6 26C-6 41 37 28 37 14Q37 11 33 11" stroke="#68d4ff" stroke-width="2" fill="none"/></svg>OpsAI<button id="hideNav" aria-label="Close navigation">×</button></div>
         <select id="storeSelect" aria-label="Business"></select>
-        <button type="button" class="ghost desk-only" id="logoutBtn">Log out</button>
+        <input type="search" id="findTool" placeholder="Search agents and tools" aria-label="Search agents and tools">
+        <nav id="workspaceNav" aria-label="Agents and tools"></nav>
+        <div class="railFoot"><a id="settingsLink" target="_blank" rel="noopener" href="/dashboard?page=settings">Settings ↗</a>
+        <button type="button" id="logoutBtn">Log out</button></div>
+    </aside>
+    <div id="conversation">
+        <header class="topbar">
+            <button id="showNav" aria-label="Agents and tools" aria-expanded="false" aria-controls="rail">☰</button>
+            <span id="leadAvatar"></span>
+            <h1 id="topLead">Chat</h1>
+            <button id="businessName" aria-label="Switch business"></button>
+        </header>
+        <div id="notice" role="status"></div>
+        <main id="app"><div class="empty-state">Loading…</div></main>
     </div>
-    <div id="notice"></div>
-    <main id="app"><div class="empty-state">Loading…</div></main>
+    <aside id="toolPanel" hidden aria-labelledby="toolTitle">
+        <header><h2 id="toolTitle"></h2><button id="expandPanel" aria-label="Resize panel">↕</button>
+        <button id="closeTool" aria-label="Close panel">×</button></header>
+        <div id="toolBody" aria-live="polite"></div>
+        <a id="fullTool" target="_blank" rel="noopener"></a>
+    </aside>
 
 <script>
 (function () {
@@ -442,13 +461,29 @@
     let dayText = '';
     let recognition = null;
     let pendingPhoto = null;
-    const THREAD = 'supervisor';
+    let agentId = 'supervisor';
+    let userId;
+    let sending = false;
+    const drafts = new Map();
+    const workspace = createWorkspace({
+        switchAgent(id) {
+            if (sending || recognition) {
+                note('err', 'Wait for the reply or stop recording before changing agents.');
+                return false;
+            }
+            const ta = document.querySelector('#crewForm textarea');
+            drafts.set(agentId, { text: ta?.value || '', photo: pendingPhoto });
+            agentId = id;
+            pendingPhoto = drafts.get(id)?.photo || null;
+            openingQuestion = drafts.get(id)?.text || '';
+            note('', '');
+            render();
+            return true;
+        }
+    });
     const threads = {};
     var lastAskByThread = {};
 
-    if (window.opsai) {
-        window.opsai.me().then(function (d) { if (!d) location.href = '/login'; });
-    }
 
     function esc(value) {
         return String(value === null || value === undefined ? '' : value)
@@ -481,6 +516,8 @@
 
     function lead() {
         const agents = (board && board.agents) || {};
+        const specialist = agents.catalog?.find(a => a.id === agentId);
+        if (specialist) return specialist;
         const base = agents.supervisor || {
             id: 'supervisor',
             role: 'Ops lead',
@@ -492,7 +529,7 @@
     }
 
     function threadKey() {
-        return String(storeId || '') + ':' + THREAD;
+        return JSON.stringify([userId, storeId, agentId]);
     }
 
     function storageKey(kind, key) {
@@ -575,15 +612,22 @@
         return lines.join('\n');
     }
 
+    let dayRequest;
     async function refreshDay() {
+        dayRequest?.abort();
+        const request = dayRequest = new AbortController();
         try {
-            const res = await fetch('/api/stores/dashboard?storeId=' + encodeURIComponent(storeId), { headers: authHeaders() });
+            const res = await fetch('/api/stores/dashboard?storeId=' + encodeURIComponent(storeId), { headers: authHeaders(), signal: request.signal, cache: 'no-store' });
+            if (request.signal.aborted) return;
             if (!res.ok) { dayText = ''; dayData = null; return; }
             const data = await res.json();
             const store = stores.find(function (s) { return s.storeId === storeId; });
+            if (request.signal.aborted) return;
+            if (data.storeId && data.storeId !== storeId) throw new Error('Store changed');
             dayData = data;
             dayText = dayLines(data, store && store.modules);
         } catch (e) {
+            if (request.signal.aborted) return;
             dayText = '';
             dayData = null;
         }
@@ -695,6 +739,10 @@
             const pick = e.target.closest('[data-ask]');
             if (!pick || pick.disabled) return;
             const ask = pick.getAttribute('data-ask');
+            if (document.querySelector('#crewForm textarea')?.value.trim()) {
+                note('err', 'Send or clear your draft before choosing a suggestion.');
+                return;
+            }
             const label = pick.getAttribute('data-label') || ask;
             box.querySelectorAll('[data-ask]').forEach(function (b) { b.disabled = true; });
             sendQuestion(ask, { label: label, skipPhoto: true });
@@ -720,7 +768,7 @@
         if (!ta) return;
         const sync = function () {
             resizeComposer(ta);
-            if (send) send.disabled = !ta.value.trim() && !pendingPhoto;
+            if (send) send.disabled = sending || (!ta.value.trim() && !pendingPhoto);
         };
         ta.addEventListener('input', sync);
         ta.addEventListener('keydown', function (e) {
@@ -733,7 +781,7 @@
         sync();
         bindPhoto();
         showPending();
-        ta.focus();
+        if (window.matchMedia('(pointer:fine)').matches) ta.focus();
     }
 
     function showPending() {
@@ -749,7 +797,7 @@
         }
         const ta = document.querySelector('#crewForm textarea');
         const send = document.getElementById('crewSend');
-        if (send) send.disabled = !((ta && ta.value.trim()) || pendingPhoto);
+        if (send) send.disabled = sending || !((ta && ta.value.trim()) || pendingPhoto);
     }
 
     function fileToPhoto(file) {
@@ -807,7 +855,13 @@
             const file = input.files && input.files[0];
             input.value = '';
             if (!file) return;
+            const owner = agentId;
             fileToPhoto(file).then(function (photo) {
+                if (owner !== agentId) {
+                    const draft = drafts.get(owner);
+                    if (draft) draft.photo = photo;
+                    return;
+                }
                 pendingPhoto = photo;
                 note('', '');
                 showPending();
@@ -855,19 +909,24 @@
         const msgs = document.getElementById('messages');
         const who = lead();
         if (!msgs) return;
-        const banner =
-            '<div class="msg agent">' +
-            '<div class="avatar">' + esc(initials(who.name)) + '</div>' +
-            '<div class="body">' +
-            '<div class="who-line"><strong>' + esc(who.name || 'opsAi') + '</strong></div>' +
-            (list.length ? '' : '<div class="close-scene" data-close-scene></div><p class="close-caption">A photo, a bill, or the day’s numbers. Reply OK to save.</p><div class="text">Say it, add a photo, or tap the mic.</div>') +
-            '</div></div>';
+        const banner = '<div class="welcome">' + workspace.avatar(agentId) +
+            '<h2>Hi, I’m ' + esc(who.name) + '.</h2><p>' +
+            esc(who.job || 'Ask me about your business, send a photo or share the day’s numbers.') +
+            '</p></div>';
         const picks = document.getElementById('openPicks');
+        workspace.activity(agentId, list);
+        workspace.showInsight(agentId === 'supervisor' && !sending);
         const waiting = list.length && list[list.length - 1].text === 'Thinking…';
-        if (picks) picks.innerHTML = openPicks(waiting);
+        if (picks) {
+            picks.innerHTML = agentId === 'supervisor' ? openPicks(waiting) : '';
+            picks.classList.toggle('compactPicks', !!list.length);
+        }
         if (!list.length) {
             msgs.innerHTML = banner;
-            if (window.opsCloseScene) window.opsCloseScene(msgs.querySelector('[data-close-scene]'));
+            if (agentId === 'supervisor' && canOwnerChat() && thisStore()?.role !== 'STAFF' && dayData) {
+                workspace.brief(msgs, dayData);
+            }
+            workspace.showShortcuts(msgs);
             return;
         }
         msgs.innerHTML = list.map(function (m, i) {
@@ -879,26 +938,30 @@
             const last = i === list.length - 1;
             return (
                 '<div class="msg agent' + (thinking ? ' thinking' : '') + '">' +
-                '<div class="avatar">' + esc(initials(who.name)) + '</div>' +
+                workspace.avatar(agentId) +
                 '<div class="body">' +
                 '<div class="who-line"><strong>' + esc(who.name || 'Zar') + '</strong>' +
                 (m.chip ? '<span class="chip">' + esc(m.chip) + '</span>' : '') +
                 '</div>' +
                 '<div class="text">' + esc(m.text) + '</div>' +
                 expenseCard(m.data) +
+                '<div data-invoice-link="' + i + '"></div>' +
                 (last ? confirmButtons(m) : '') +
                 '</div></div>'
             );
         }).join('');
+        workspace.linkReplies(list);
         msgs.scrollTop = msgs.scrollHeight;
     }
 
     function render() {
         const who = lead();
+        document.getElementById('topLead').setAttribute('data-agent', agentId);
+        document.getElementById('leadAvatar').innerHTML = workspace.avatar(agentId);
         document.getElementById('topLead').innerHTML =
             esc(who.name || 'Zar') +
             '<span class="lead-meta" id="topRole">' +
-            (who.role ? ' · ' + esc(who.role) : '') +
+            (who.role ? esc(who.role) : '') +
             '</span>';
 
         if (!(board && board.agents)) {
@@ -910,14 +973,14 @@
 
         const chatOk = canOwnerChat();
 
-        let html = '<section class="thread"><div class="messages" id="messages"></div><div class="composer-wrap"><div id="openPicks"></div>';
+        let html = '<section class="thread"><div class="messages" id="messages" role="log" aria-label="Conversation"></div><div class="composer-wrap"><div id="focusInsight" role="status" hidden></div><div id="openPicks"></div>';
         if (chatOk) {
             html +=
                 '<div class="photo-pending" id="crewPhotoPending" hidden>' +
                 '<img id="crewPhotoPreview" alt="Label photo">' +
                 '<button type="button" id="crewPhotoClear" aria-label="Remove photo">×</button>' +
                 '</div>' +
-                '<form class="composer" id="crewForm">' +
+                '<button type="button" hidden id="invoiceTag"></button><form class="composer" id="crewForm">' +
                 '<input type="file" id="crewPhoto" accept="image/jpeg,image/png,image/webp,image/gif" hidden>' +
                 '<button type="button" class="mic" id="crewPhotoBtn" aria-label="Add photo">' +
                 '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 14a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/></svg>' +
@@ -930,7 +993,7 @@
                 '<button type="submit" class="send" id="crewSend" disabled aria-label="Send">↑</button>' +
                 '</form>' +
                 '<div class="composer-hint">Type, add a photo, or tap the mic' +
-                (booksOn() ? '' : ' · <a href="/billing">Pro for books look-ups</a>') +
+                (booksOn() ? '' : ' · <a target="_blank" rel="noopener" href="/billing">Pro for books look-ups</a>') +
                 '</div>';
         } else {
             html += '<div class="blocked">Owner or manager sign-in required for chat.</div>';
@@ -939,6 +1002,7 @@
         document.getElementById('app').innerHTML = html;
         renderMessages();
         bindComposer();
+        workspace.bindThread();
         if (openingQuestion) {
             const ta = document.querySelector('#crewForm textarea');
             if (ta) {
@@ -959,9 +1023,9 @@
         const body = {
             storeId: storeId,
             question: question || '',
-            history: historyPayload(),
+            history: workspace.withContext(historyPayload()),
             lastAsk: getLastAsk(),
-            agentId: 'supervisor',
+            agentId,
         };
         if (photo) body.image = { base64: photo.base64, mime: photo.mime };
         const res = await fetch('/api/stores/ask', {
@@ -1023,9 +1087,10 @@
                 ta.value = (finalText + ' ' + interim).replace(/\s+/g, ' ').trim();
                 resizeComposer(ta);
                 const send = document.getElementById('crewSend');
-                if (send) send.disabled = !ta.value.trim() && !pendingPhoto;
+                if (send) send.disabled = sending || (!ta.value.trim() && !pendingPhoto);
             };
             rec.onerror = function (ev) {
+                sent = true;
                 recognition = null;
                 btn.setAttribute('aria-pressed', 'false');
                 if (!ev || ev.error === 'aborted' || ev.error === 'no-speech') return;
@@ -1058,7 +1123,8 @@
     async function sendQuestion(question, opts) {
         const q = String(question || '').trim();
         const photo = opts && opts.skipPhoto ? null : pendingPhoto;
-        if (!q && !photo) return;
+        if (sending || (!q && !photo)) return;
+        sending = true;
         if (photo) pendingPhoto = null;
         showPending();
         const thread = ensureThread();
@@ -1086,10 +1152,17 @@
             answer = err.message || 'Could not ask.';
             thread.push({ role: 'agent', text: answer });
         }
+        sending = false;
+        if (ta) ta.dispatchEvent(new Event('input'));
         persistThread();
         renderMessages();
+        workspace.clearInsight();
+        if (canOwnerChat()) refreshDay().then(() => {
+            const picks = document.getElementById('openPicks');
+            if (picks && agentId === 'supervisor' && !sending) picks.innerHTML = openPicks(false);
+        });
         if (speak) speakAnswer(answer);
-        if (ta) ta.focus();
+        if (ta && document.activeElement === document.body && matchMedia('(pointer:fine)').matches) ta.focus();
     }
 
     document.addEventListener('submit', function (e) {
@@ -1102,13 +1175,16 @@
     const logoutBtn = document.getElementById('logoutBtn');
     if (logoutBtn) {
         logoutBtn.addEventListener('click', async function () {
-            try { await fetch('/api/auth/logout', { method: 'POST', headers: authHeaders() }); } catch (e) { /* ignore */ }
-            location.href = '/login';
+            await window.opsai.logout();
         });
     }
 
     (async function boot() {
         try {
+            const me = await window.opsai.me();
+            if (!me?.user?.id) { location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search)); return; }
+            userId = me.user.id;
+            if (me.user.billing?.access === false) { location.replace('/billing'); return; }
             const res = await fetch('/api/stores', { headers: authHeaders() });
             if (res.status === 401) { location.href = '/login'; return; }
             const data = await res.json();
@@ -1116,7 +1192,7 @@
             const select = document.getElementById('storeSelect');
             select.innerHTML = '';
             if (!stores.length) {
-                document.getElementById('app').innerHTML = '<div class="empty-state">No businesses yet.</div>';
+                document.getElementById('app').innerHTML = '<div class="empty-state">No businesses yet. <a href="/onboarding">Set up a business</a> or <a href="/dashboard?join=1">join one</a>.</div>';
                 return;
             }
             stores.forEach(function (s) {
@@ -1125,25 +1201,35 @@
                 o.textContent = s.storeName + ' (' + s.storeId + ')';
                 select.appendChild(o);
             });
-            if (!stores.some(function (s) { return s.storeId === storeId; })) storeId = stores[0].storeId;
+            if (!stores.some(function (s) { return s.storeId === storeId; })) {
+                if (storeId) openingQuestion = '';
+                storeId = stores[0].storeId;
+            }
             select.value = storeId;
             if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);
             history.replaceState(null, '', '/crew?storeId=' + encodeURIComponent(storeId));
-            select.addEventListener('change', async function () {
-                storeId = select.value;
-                if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);
-                history.replaceState(null, '', '/crew?storeId=' + encodeURIComponent(storeId));
-                note('', '');
-                board = await loadBoard();
-                await refreshDay();
-                render();
+            select.addEventListener('change', function () {
+                // A fresh document cancels old requests, recordings and pending attachments together.
+                document.body.inert = true;
+                document.getElementById('conversation').replaceChildren();
+                document.getElementById('toolPanel').hidden = true;
+                window.speechSynthesis?.cancel();
+                location.replace('/crew?storeId=' + encodeURIComponent(select.value));
             });
-            board = await loadBoard();
-            await refreshDay();
+            try {
+                board = await loadBoard();
+            } finally {
+                workspace.start(thisStore(), board, lead());
+            }
             render();
+            refreshDay().then(() => {
+                if (dayData?.storeId === storeId) workspace.findInsight(board);
+                const picks = document.getElementById('openPicks');
+                if (picks && agentId === 'supervisor' && !ensureThread().length) renderMessages();
+            });
         } catch (e) {
             note('err', 'Could not load chat. ' + e.message);
-            document.getElementById('app').innerHTML = '';
+            document.getElementById('app').innerHTML = '<div class="empty-state"><a href="/crew">Retry chat</a> · <a href="/dashboard">Open dashboard</a></div>';
         }
     })();
 })();

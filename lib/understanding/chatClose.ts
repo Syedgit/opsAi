@@ -116,7 +116,7 @@ export async function answerChatClose(
   const budget = await checkAiBudget(prisma, input.storeId, now);
   if (!budget.allowed) return fileRulesClose(prisma, { ...input, text });
 
-  const profiles = await loadStoreProfiles(prisma, input.storeId, { includeOwnerSiblings: true });
+  const profiles = await loadStoreProfiles(prisma, input.storeId, { includeOwnerSiblings: false });
   let understanding;
   try {
     understanding = await understander.understand({ text, profiles, now });

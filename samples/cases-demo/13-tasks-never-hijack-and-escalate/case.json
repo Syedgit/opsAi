@@ -1,6 +1,6 @@
 {
   "title": "A task answer never swallows a business message, and an ignored task reaches the owner",
-  "why": "Staff typing a delivery note that starts with a number, or an owner sending a sales photo, must still go through normal reading. A task nobody answers is reminded in the group and then escalated to the owner and managers.",
+  "why": "Staff typing a delivery note that starts with a number, or an owner sending a sales photo, must still go through normal reading. A task nobody answers is reminded privately to staff and then marked overdue on the board.",
   "today": "2026-10-26T09:00:00-04:00",
   "linkedGroups": [
     "Rockaway"
@@ -22,8 +22,9 @@
       "at": "2026-10-26T10:01:00-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "1. Check the coffee station"
         ]
       }
@@ -69,27 +70,28 @@
       }
     },
     {
-      "name": "10:31 still nothing: reminder in the group and an alert to the owner",
+      "name": "10:31 still nothing: reminder privately to staff and a board escalation",
       "at": "2026-10-26T10:31:00-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "still open"
         ],
         "replyCount": 1,
+        "escalatedTasks": 1,
         "replyContains": [
-          "not done yet",
           "Check the coffee station"
         ]
       }
     },
     {
-      "name": "The owner is only told once",
+      "name": "Only staff receive the next reminder",
       "at": "2026-10-26T10:50:00-04:00",
       "tick": true,
       "expect": {
-        "replyCount": 0
+        "replyCount": 1, "staffMessages": 1, "groupPosts": 0
       }
     },
     {

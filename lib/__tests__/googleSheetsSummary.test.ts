@@ -14,6 +14,7 @@ const report: StoreReport = {
     card: 3000,
     fuel: 5000,
     gallons: 1200,
+    commission: 0,
     buying: 1500,
     expenses: 200,
     overhead: 0,
@@ -23,6 +24,7 @@ const report: StoreReport = {
     invoices: 4,
     missingCloses: 2,
   },
+  gallonRate: null,
   days: [],
   vendors: [
     { vendor: 'HLA', amount: 900, count: 2 },

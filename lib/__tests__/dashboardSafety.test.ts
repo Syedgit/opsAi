@@ -41,7 +41,7 @@ describe('dashboard.html', () => {
     expect(html).toContain("Posted this week's shifts to the WhatsApp group.");
     expect(html).toContain('1:1 to your registered number');
     expect(html).toContain('AI readings this month');
-    expect(html).toContain('This store · no cap');
+    expect(html).toContain('This business · no cap');
     expect(html).toContain('Plan and usage');
     expect(html).toContain('id="appBanner"');
     expect(html).toContain("classList.add('is-on')");
@@ -59,7 +59,7 @@ describe('dashboard.html', () => {
   });
 
   it('lists competitor vs our gas prices with escaped station names', () => {
-    expect(html).toContain('data-tab="prices"');
+    expect(html).toContain('id="pricesPage"');
     expect(html).toContain('Gas prices');
     expect(html).toContain('fuelMoney');
     expect(html).toContain('esc(d.station');
@@ -89,7 +89,9 @@ describe('tasks.html', () => {
   it('escapes every value that comes from the server before it goes into HTML', () => {
     // Values that other people write (task titles, proof text) must always pass through esc().
     // confirm() shows plain text, not HTML, so it is not checked.
-    const html = tasks.split('\n').filter((line) => !line.includes('confirm(')).join('\n');
+    const html = tasks.split('\n').filter((line) => !line.includes('confirm(') && !line.trim().startsWith("body: 'Delete “' + t.title")).join('\n');
+    const shell = fs.readFileSync(path.join(__dirname, '../../public/app-shell.js'), 'utf8');
+    expect(shell).toContain("body.innerHTML = opts.html || escHtml(opts.body || '')");
     const fields = html.match(/'\s*\+\s*(?:t|r|p|c)\.(?:title|instructions|evidenceText|shift|scheduleText|label)\s*\+\s*'/g) ?? [];
     expect(fields).toEqual([]);
   });

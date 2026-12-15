@@ -41,10 +41,11 @@ export function isAwaitingText(payload: unknown): boolean {
   return Boolean(payload && typeof payload === 'object' && (payload as Record<string, unknown>).awaiting_text === true);
 }
 
-export async function getLatestPendingAction(prisma: PrismaClient, phoneE164: string) {
+export async function getLatestPendingAction(prisma: PrismaClient, phoneE164: string, storeId?: string) {
   const rows = await prisma.pendingActions.findMany({
     where: {
       phoneE164,
+      ...(storeId ? { storeId } : {}),
       status: PendingStatus.PENDING,
       expiresAt: { gt: new Date() },
     },
@@ -56,14 +57,16 @@ export async function getLatestPendingAction(prisma: PrismaClient, phoneE164: st
 
 /**
  * All pending entries that came from the same inbound message as the latest one.
- * One message can produce several entries (e.g. two stores), and OK / CANCEL apply to all of them.
+ * WhatsApp can batch multiple authorized stores. Web requests supply an explicit store.
  */
-export async function getLatestPendingBatch(prisma: PrismaClient, phoneE164: string) {
-  const latest = await getLatestPendingAction(prisma, phoneE164);
+export async function getLatestPendingBatch(prisma: PrismaClient, phoneE164: string, storeId?: string) {
+  const latest = await getLatestPendingAction(prisma, phoneE164, storeId);
   if (!latest) return [];
+  if (!latest.messageIdInbound) return [latest];
   const rows = await prisma.pendingActions.findMany({
     where: {
       phoneE164,
+      ...(storeId ? { storeId } : {}),
       status: PendingStatus.PENDING,
       expiresAt: { gt: new Date() },
       messageIdInbound: latest.messageIdInbound,

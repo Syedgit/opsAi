@@ -75,6 +75,7 @@ type OwnerBillingRow = {
   name: string | null;
   createdAt: Date;
   lastLoginAt: Date | null;
+  plan?: string | null;
   planStatus: string | null;
   trialEndsAt: Date | null;
   isActive: boolean;
@@ -167,6 +168,7 @@ export async function loadCeoUsage(prisma: PrismaClient, now = new Date()) {
         name: true,
         createdAt: true,
         lastLoginAt: true,
+        plan: true,
         planStatus: true,
         trialEndsAt: true,
         isActive: true,

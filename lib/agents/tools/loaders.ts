@@ -891,7 +891,7 @@ function parseRuleHintsFromQuestion(question: string): {
   // “from X” without a clear email — keep null; slots or clarify fill it.
   let ruleFrom = email;
   if (!ruleFrom) {
-    const fromWord = q.match(/\bfrom\s+([^\s,]+@[^\s,]+|\@[^\s,]+)/i)?.[1];
+    const fromWord = q.match(/\bfrom\s+([^\s,]+@[^\s,]+|@[^\s,]+)/i)?.[1];
     if (fromWord) ruleFrom = fromWord;
   }
 

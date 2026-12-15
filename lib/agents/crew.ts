@@ -47,7 +47,7 @@ export function cleanLeadName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const name = raw.replace(/\s+/g, ' ').trim();
   if (name.length < 2 || name.length > LEAD_NAME_MAX) return null;
-  if (!/^[\p{L}\p{N}][\p{L}\p{N} .'\-]{0,31}$/u.test(name)) return null;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} .'-]{0,31}$/u.test(name)) return null;
   return name;
 }
 

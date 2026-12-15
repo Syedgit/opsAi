@@ -554,7 +554,8 @@ describe('planUnderstanding: other kinds', () => {
       remaining_method: 'check',
       due_date: '2026-10-17',
     });
-    expect(entry.lines[0]).toContain('Payment on Pepsi');
+    expect(entry.lines[0]).toContain('Rockaway');
+    expect(entry.lines[1]).toContain('Payment on Pepsi');
     expect(entry.lines.join('\n')).toContain('$400 still due');
     expect(entry.lines.join('\n')).toContain('check');
   });

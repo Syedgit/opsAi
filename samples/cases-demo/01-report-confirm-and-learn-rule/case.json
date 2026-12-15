@@ -35,7 +35,7 @@
             "checks": {
               "deposit_explained": "pass"
             },
-            "clean": true,
+            "warnings": ["cash_after_payouts"],
             "suggestsDepositRule": true
           }
         ],

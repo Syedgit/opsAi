@@ -133,8 +133,8 @@ function sourceGroupId(payload: Record<string, unknown> | null, inboundGroupId?:
   return fromPayload || inbound || null;
 }
 
-export async function confirmLatestReport(prisma: PrismaClient, phoneE164: string, inboundGroupId?: string | null): Promise<CommandResult> {
-  const batch = await getLatestPendingBatch(prisma, phoneE164);
+export async function confirmLatestReport(prisma: PrismaClient, phoneE164: string, inboundGroupId?: string | null, storeId?: string): Promise<CommandResult> {
+  const batch = await getLatestPendingBatch(prisma, phoneE164, storeId);
   if (batch.length === 0) {
     // Also the answer to the welcome template ("Reply OK to confirm").
     return {
@@ -635,8 +635,8 @@ async function maybeDepositBagNote(
   }
 }
 
-export async function cancelLatestReport(prisma: PrismaClient, phoneE164: string): Promise<CommandResult> {
-  const batch = await getLatestPendingBatch(prisma, phoneE164);
+export async function cancelLatestReport(prisma: PrismaClient, phoneE164: string, storeId?: string): Promise<CommandResult> {
+  const batch = await getLatestPendingBatch(prisma, phoneE164, storeId);
   if (batch.length === 0) {
     return { success: false, message: 'No pending action found.' };
   }
@@ -653,13 +653,14 @@ export async function cancelLatestReport(prisma: PrismaClient, phoneE164: string
 export async function correctLatestReport(
   prisma: PrismaClient,
   phoneE164: string,
-  args: string[]
+  args: string[],
+  storeId?: string
 ): Promise<CommandResult> {
   if (args.length < 2) {
     return { success: false, message: 'Usage: FIX <field> <value>\nExample: FIX amount 1260' };
   }
 
-  const batch = await getLatestPendingBatch(prisma, phoneE164);
+  const batch = await getLatestPendingBatch(prisma, phoneE164, storeId);
   if (batch.length === 0) {
     return { success: false, message: 'No pending action found.' };
   }

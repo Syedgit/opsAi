@@ -67,7 +67,11 @@ export interface StepExpect {
   status?: { PENDING?: number; CONFIRMED?: number; CANCELLED?: number };
   /** Store name -> whether it has a saved deposit rule after this step. */
   savedRule?: Record<string, boolean>;
-  /** Posts to the store's WhatsApp group made by this step (hours summaries). */
+  escalatedTasks?: number;
+  staffMessages?: number;
+  staffMessageContains?: string[];
+  staffMessageNotContains?: string[];
+  /** Posts to the store's WhatsApp group made by this step. */
   groupPosts?: number;
   groupPostContains?: string[];
   groupPostNotContains?: string[];
@@ -165,6 +169,8 @@ export interface StepActual {
   replies: string[];
   /** Messages posted to a WhatsApp group (not a private reply). */
   groupPosts: string[];
+  escalatedTasks?: number;
+  staffMessages?: string[];
   entries: EntryView[];
   status: { PENDING: number; CONFIRMED: number; CANCELLED: number };
   savedRule: Record<string, boolean>;

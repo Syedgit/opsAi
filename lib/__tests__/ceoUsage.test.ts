@@ -43,6 +43,7 @@ describe('ceoUsage billing', () => {
     stripeSubscriptionId?: string | null;
   }) {
     return {
+      plan: 'standard',
       email: partial.email,
       name: null,
       createdAt: new Date('2026-10-01T00:00:00Z'),
@@ -55,6 +56,11 @@ describe('ceoUsage billing', () => {
       _count: { stores: partial.stores },
     };
   }
+
+  it('prices active locations using each owner plan', () => {
+    const paid = owner({ email: 'owner@example.test', planStatus: 'active', stores: 2 });
+    expect(summarizeCeoBilling([paid, { ...paid, email: 'other@example.test', plan: 'pro' }], now).mrrUsd).toBe(140);
+  });
 
   it('counts paying MRR at $25 per store and trial pipeline separately', () => {
     const money = summarizeCeoBilling(

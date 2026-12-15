@@ -10,6 +10,10 @@
  * message; the earlier days are invented demo numbers so the tables and charts have something to show.
  */
 import fs from 'fs';
+import { agentsBoardPayload } from '../lib/agents/crew';
+import { buildStoreReport, resolveReportRange } from '../lib/storeReport';
+import { describeBilling, newAccountBilling } from '../lib/billing/plans';
+import { listedSale } from '../lib/understanding/dealerBooks';
 import http from 'http';
 import path from 'path';
 import { dailyClosePayload, invoicePayload, planUnderstanding } from '../lib/understanding/plan';
@@ -277,8 +281,6 @@ const dayKey = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'America/N
 const sampleIds = ['fs6-milk-labels', 'own-fire-safety', 'own-cooler-deep-clean'];
 const samplePresets = [...TASK_PRESETS.slice(0, 7), ...TASK_PRESETS.filter((p) => sampleIds.includes(p.id) && !TASK_PRESETS.slice(0, 7).includes(p))];
 const sampleTemplates = samplePresets.map((p, i) => ({
-  instructions: null, shift: null, endTime: null, repeatEveryMinutes: null, minValue: null, maxValue: null, unit: null, fallback: null,
-  standardId: null, criticality: null, intervalDays: null, monthDays: [] as number[], anchorDate: null, photoCheck: null,
   ...p.template,
   id: `tpl-${i + 1}`,
   active: true,
@@ -346,7 +348,7 @@ function tasksApi(req: http.IncomingMessage, res: http.ServerResponse, url: URL,
       savedSetup = parsed.data;
       return sendJson(res, 200, { success: true, added: (b.presetIds ?? []).length, skipped: 0, preview: true });
     }
-    if (b.action === 'save_samples' || b.action === 'save_vendors') return sendJson(res, 200, { success: true, preview: true }), true;
+    if (b.action === 'save_samples' || b.action === 'save_vendors') return sendJson(res, 200, { success: true, preview: true });
     if (b.action === 'propose_picture_template') {
       return sendJson(res, 200, {
         success: true,
@@ -361,7 +363,7 @@ function tasksApi(req: http.IncomingMessage, res: http.ServerResponse, url: URL,
             { label: 'Cash / acceptor', purpose: 'cash' },
           ],
         },
-      }), true;
+      });
     }
     if (b.action === 'save_picture_template') {
       const saved = cleanPictureTemplate({
@@ -421,6 +423,7 @@ function tasksApi(req: http.IncomingMessage, res: http.ServerResponse, url: URL,
   const now = new Date();
   return sendJson(res, 200, {
     ...base,
+    agents: agentsBoardPayload(null, savedSetup?.storeType ?? null),
     timeZone: 'America/New_York',
     today: dayKey(now),
     templates: sampleTemplates,
@@ -491,6 +494,28 @@ async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL
   const storeId = url.searchParams.get('storeId') ?? 'S001';
   const type = url.searchParams.get('type') ?? 'sales';
 
+  if (p === '/api/billing' && req.method === 'GET') {
+    return sendJson(res, 200, { billing: describeBilling(newAccountBilling(), stores.length), stores, preview: true }), true;
+  }
+  if (p === '/api/stores/summary' && req.method === 'GET') {
+    const store = stores.find((s) => s.storeId === storeId);
+    if (!store) return sendJson(res, 404, { error: 'Unknown preview business' }), true;
+    const period = url.searchParams.get('period');
+    const range = resolveReportRange(
+      period === 'month' || period === 'year' || period === 'custom' ? period : 'week',
+      ctx.now.toISOString().slice(0, 10), url.searchParams.get('from'), url.searchParams.get('to'), store.storeType
+    );
+    const rows = items.filter((i) => i.storeId === storeId && i.type !== 'prices').map((i) => ({
+      type: i.type === 'sales' ? 'STORE_SALES' : 'INVOICE_EXPENSE',
+      createdAt: new Date(i.date),
+      payloadJson: i.data,
+    }));
+    const report = buildStoreReport(rows, range, { storeId, storeName: store.storeName, timeZone: store.timezone });
+    return sendJson(res, 200, { success: true, report, preview: true }), true;
+  }
+  if (p === '/api/stores/ask') {
+    return sendJson(res, 200, { answer: 'Preview only. Live chat is off. Open a tool to browse sample records.' }), true;
+  }
   if (p === '/api/stores/tasks') return tasksApi(req, res, url, req.method === 'POST' ? await readBody(req) : ''), true;
 
   if (p === '/api/stores') return sendJson(res, 200, { stores }), true;
@@ -568,7 +593,8 @@ async function api(req: http.IncomingMessage, res: http.ServerResponse, url: URL
       return sendJson(res, 200, { paidouts: till }), true;
     }
     const list = type === 'sales' || type === 'invoices' || type === 'prices' ? forStore(storeId, type) : [];
-    return sendJson(res, 200, { [type]: shaped(list) }), true;
+    const rows = shaped(list);
+    return sendJson(res, 200, { [type]: type === 'sales' ? rows.map((row) => ({ ...row, ...listedSale(row.data) })) : rows }), true;
   }
 
   if (p === '/api/stores/detail') {

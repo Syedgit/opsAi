@@ -185,6 +185,9 @@ const PEOPLE_HINT =
 export function looksLikeAiChatQuestion(text: string): boolean {
   const t = text.trim();
   if (t.length < 3 || t.length > 500) return false;
+  // A dated weekly roster is an upload, even when a shift ends in '?'.
+  if (!ASK_START.test(t) && /\bweek\s+(?:of\s+)?\d{1,2}\/\d{1,2}\b/i.test(t) &&
+      /\b(?:schedule|mon|tue|wed|thu|fri|sat|sun)\b/i.test(t)) return false;
   // Connector setup before the digit gate — From addresses / rule text often include numbers.
   if (CONNECTOR_HINT.test(t)) return true;
   if (SHIFT_SETUP_HINT.test(t) || TASK_SETUP_HINT.test(t) || EXPENSE_HINT.test(t)) return true;

@@ -31,8 +31,9 @@
       "at": "2026-10-26T07:00:10-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "1. Photo of food labels",
           "2. Wipe the coffee counter"
         ],
@@ -46,15 +47,16 @@
       "at": "2026-10-26T09:05:00-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 2,
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 2,
+        "staffMessageContains": [
           "4. Photo of food labels",
           "still open",
           "Wipe the coffee counter"
         ],
-        "replyCount": 1,
+        "replyCount": 2,
+        "escalatedTasks": 1,
         "replyContains": [
-          "not done yet",
           "Wipe the coffee counter"
         ],
         "taskCounts": {

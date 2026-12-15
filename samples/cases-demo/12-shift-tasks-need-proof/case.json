@@ -1,5 +1,5 @@
 {
-  "title": "Morning tasks are announced in the group and stay open until the employee sends proof",
+  "title": "Morning tasks are announced privately to staff and stay open until the employee sends proof",
   "why": "The scheduler posts what is due, reminds, and never closes a task without the proof it asks for (photo, text or just done). A photo with no caption goes to the one task that wants a photo. Nothing here uses the AI.",
   "today": "2026-10-26T09:00:00-04:00",
   "linkedGroups": [
@@ -40,8 +40,9 @@
       "at": "2026-10-26T10:00:30-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "tasks due now",
           "1. Check the coffee station",
           "send a photo",
@@ -71,8 +72,9 @@
       "at": "2026-10-26T10:20:00-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "still open",
           "Check the coffee station",
           "Record fridge temperature"
@@ -166,8 +168,9 @@
       "at": "2026-10-26T11:00:10-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "1. Make fresh food",
           "reply done"
         ],

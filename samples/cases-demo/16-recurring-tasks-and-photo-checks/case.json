@@ -53,11 +53,12 @@
       "at": "2026-10-26T10:01:00-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "1. ❗[FS6] Date labels"
         ],
-        "groupPostNotContains": [
+        "staffMessageNotContains": [
           "grinder",
           "extinguishers"
         ]
@@ -140,8 +141,9 @@
       "at": "2026-10-26T11:01:00-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "Deep clean the coffee grinder"
         ]
       }
@@ -171,11 +173,12 @@
       "at": "2026-10-27T10:01:00-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "Date labels"
         ],
-        "groupPostNotContains": [
+        "staffMessageNotContains": [
           "grinder",
           "extinguishers"
         ]
@@ -186,10 +189,12 @@
       "at": "2026-10-27T12:01:00-04:00",
       "tick": true,
       "expect": {
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "Check fire extinguishers"
         ],
-        "groupPostNotContains": [
+        "staffMessageNotContains": [
           "grinder"
         ]
       }
@@ -214,10 +219,12 @@
       "at": "2026-10-28T11:01:00-04:00",
       "tick": true,
       "expect": {
-        "groupPostContains": [
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": [
           "Deep clean the coffee grinder"
         ],
-        "groupPostNotContains": [
+        "staffMessageNotContains": [
           "extinguishers"
         ]
       }

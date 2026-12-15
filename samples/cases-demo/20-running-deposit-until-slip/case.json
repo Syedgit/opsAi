@@ -16,8 +16,8 @@
       "name": "Owner confirms Monday",
       "text": "OK",
       "expect": {
-        "replyContains": ["Saved", "To deposit:", "$1,653"],
-        "groupPostContains": ["To deposit:", "$1,653"]
+        "replyContains": ["Saved", "Deposit today:", "$1,653"],
+        "groupPostContains": ["Deposit today:", "$1,653"]
       }
     },
     {
@@ -25,9 +25,10 @@
       "at": "2026-10-13T08:00:30-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": ["deposit due", "$1,653", "Mon, Oct 12", "keep adding"],
-        "groupPostNotContains": ["Tue, Oct 13"]
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": ["deposit due", "$1,653", "Mon, Oct 12", "keep adding"],
+        "staffMessageNotContains": ["Tue, Oct 13"]
       }
     },
     {
@@ -42,7 +43,7 @@
       "name": "Owner confirms Tuesday; the bag now holds two days",
       "text": "OK",
       "expect": {
-        "replyContains": ["To deposit:", "$3,306", "Oct 12", "Oct 13"]
+        "replyContains": ["Total to the bank:", "$3,306", "Oct 12", "Oct 13"]
       }
     },
     {
@@ -50,8 +51,9 @@
       "at": "2026-10-14T08:00:30-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 1,
-        "groupPostContains": ["$3,306", "2 days", "Mon, Oct 12", "Tue, Oct 13"]
+        "groupPosts": 0,
+        "staffMessages": 1,
+        "staffMessageContains": ["$3,306", "2 days", "Mon, Oct 12", "Tue, Oct 13"]
       }
     },
     {
@@ -74,7 +76,8 @@
       "at": "2026-10-15T08:00:30-04:00",
       "tick": true,
       "expect": {
-        "groupPosts": 0
+        "groupPosts": 0,
+        "staffMessages": 0
       }
     }
   ]

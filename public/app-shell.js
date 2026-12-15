@@ -68,6 +68,7 @@
     logout: function () {
       return fetch('/api/auth/logout', { method: 'POST' }).catch(function () {}).then(function () {
         try {
+          Object.keys(sessionStorage).filter(key => key.startsWith('opsai.crew.')).forEach(key => sessionStorage.removeItem(key));
           localStorage.removeItem('authToken');
           localStorage.removeItem('user');
           localStorage.removeItem('skipOwnerOnboarding');
@@ -405,7 +406,7 @@
 
   function onReady() {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
-    document.addEventListener('click', keepInApp);
+    if (mode !== 'workspace') document.addEventListener('click', keepInApp);
     ensureConfirmSheet();
     mountDeskRail();
     mountMobileTabs();
