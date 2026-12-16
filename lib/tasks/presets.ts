@@ -20,7 +20,7 @@ export const STORE_FEATURES = ['fuel', 'cooler', 'shelves', 'restroom', 'till'] 
 export type StoreFeature = (typeof STORE_FEATURES)[number];
 
 /** Same values as the setup form's store types (kept here so presets do not depend on the setup code). */
-export type StoreKind = 'seven_eleven' | 'convenience' | 'gas_station' | 'office' | 'shipping' | 'real_estate' | 'appointments' | 'personal' | 'other';
+export type StoreKind = import('./storeSetup').StoreType;
 
 export const STORE_FEATURE_LABEL: Record<StoreFeature, string> = {
   fuel: 'This location has fuel pumps',
@@ -104,6 +104,11 @@ const ALL_KINDS: StoreKind[] = [
   'shipping',
   'real_estate',
   'appointments',
+  'clinic',
+  'barber',
+  'construction',
+  'handyman',
+  'food_service',
   'personal',
   'other',
 ];
@@ -479,6 +484,96 @@ export const TASK_PRESETS: TaskPreset[] = [
     instructions: 'Signs, flyers, and who is hosting. Reply ready or what is missing.',
     startTime: '10:00', evidence: 'text',
   }, undefined, ['real_estate']),
+  preset('own-clinic-rooms', OWN, 'suggested', {
+    category: 'reports', shift: 'Morning', points: 3,
+    title: 'Check room readiness',
+    instructions: 'Reply with the number of rooms ready. No patient names or photos.',
+    startTime: '06:15', evidence: 'text',
+  }, undefined, ['clinic']),
+  preset('own-clinic-supplies', OWN, 'suggested', {
+    category: 'reports', shift: 'Morning', points: 3,
+    title: 'Review supply levels',
+    instructions: 'List supplies to reorder. Do not include patient details.',
+    startTime: '08:00', evidence: 'text',
+  }, undefined, ['clinic']),
+  preset('own-clinic-book', OWN, 'suggested', {
+    category: 'reports', shift: 'End of shift', points: 3,
+    title: 'Review tomorrow’s schedule',
+    instructions: 'Reply with open slot counts only. Do not share patient details.',
+    startTime: '21:30', evidence: 'text',
+  }, undefined, ['clinic']),
+  preset('own-barber-chairs', OWN, 'suggested', {
+    category: 'reports', shift: 'Morning', points: 3,
+    title: 'Prepare chairs and tools',
+    instructions: 'Confirm the stations are ready or list missing supplies.',
+    startTime: '06:15', evidence: 'text',
+  }, undefined, ['barber']),
+  preset('own-barber-book', OWN, 'suggested', {
+    category: 'reports', shift: 'Morning', points: 3,
+    title: 'Check bookings and walk-in space',
+    instructions: 'Reply with the number of bookings and open slots.',
+    startTime: '08:00', evidence: 'text',
+  }, undefined, ['barber']),
+  preset('own-barber-rebook', OWN, 'suggested', {
+    category: 'reports', shift: 'End of shift', points: 3,
+    title: 'Follow up on rebookings',
+    instructions: 'Contact clients who requested a follow-up and reply with the number left.',
+    startTime: '21:30', evidence: 'text',
+  }, undefined, ['barber']),
+  preset('own-construction-site', OWN, 'suggested', {
+    category: 'reports', shift: 'Morning', points: 3,
+    title: 'Review the site plan',
+    instructions: 'List work areas, materials and blockers for today.',
+    startTime: '06:15', evidence: 'text',
+  }, undefined, ['construction']),
+  preset('own-construction-quotes', OWN, 'suggested', {
+    category: 'reports', shift: 'Morning', points: 3,
+    title: 'Review estimates awaiting approval',
+    instructions: 'Check outstanding estimates and follow up with customers. Reply with job references and next steps.',
+    startTime: '08:00', evidence: 'text',
+  }, undefined, ['construction']),
+  preset('own-construction-progress', OWN, 'suggested', {
+    category: 'reports', shift: 'End of shift', points: 3,
+    title: 'Share a site progress photo',
+    instructions: 'Send a photo of completed work without people or private details.',
+    startTime: '21:30', evidence: 'photo',
+  }, undefined, ['construction']),
+  preset('own-handyman-calls', OWN, 'suggested', {
+    category: 'reports', shift: 'Morning', points: 3,
+    title: 'Review today’s service calls',
+    instructions: 'Reply with job references and parts needed for today.',
+    startTime: '06:15', evidence: 'text',
+  }, undefined, ['handyman']),
+  preset('own-handyman-quotes', OWN, 'suggested', {
+    category: 'reports', shift: 'Morning', points: 3,
+    title: 'Follow up on open quotes',
+    instructions: 'Contact customers awaiting a quote and reply with job references and next steps.',
+    startTime: '08:00', evidence: 'text',
+  }, undefined, ['handyman']),
+  preset('own-handyman-work', OWN, 'suggested', {
+    category: 'reports', shift: 'End of shift', points: 3,
+    title: 'Document finished repairs',
+    instructions: 'Send a work photo or a short completion note. Leave out private details.',
+    startTime: '21:30', evidence: 'either',
+  }, undefined, ['handyman']),
+  preset('own-food_service-prep', OWN, 'suggested', {
+    category: 'reports', shift: 'Morning', points: 3,
+    title: 'Check opening prep',
+    instructions: 'Confirm the prep list is complete or report what is missing.',
+    startTime: '06:15', evidence: 'text',
+  }, undefined, ['food_service']),
+  preset('own-food_service-stock', OWN, 'suggested', {
+    category: 'reports', shift: 'Morning', points: 3,
+    title: 'Review ingredients to reorder',
+    instructions: 'Send a list or photo of supplies running low.',
+    startTime: '08:00', evidence: 'either',
+  }, undefined, ['food_service']),
+  preset('own-food_service-close', OWN, 'suggested', {
+    category: 'reports', shift: 'End of shift', points: 3,
+    title: 'Check closing totals',
+    instructions: 'Reply with the day’s cash and card totals or a register photo.',
+    startTime: '21:30', evidence: 'either',
+  }, undefined, ['food_service']),
   preset('own-appointments-today', OWN, 'suggested', {
     category: 'customer_service', shift: 'Morning', points: 3,
     title: 'Today’s appointments',
@@ -542,7 +637,7 @@ export const TASK_PRESETS: TaskPreset[] = [
  */
 export function presetsForStore(kind: StoreKind | null): TaskPreset[] {
   if (kind === null) return TASK_PRESETS;
-  if (kind === 'office' || kind === 'shipping' || kind === 'real_estate' || kind === 'appointments' || kind === 'personal' || kind === 'other') {
+  if (!RETAIL.includes(kind)) {
     return TASK_PRESETS.filter((p) => p.source === 'suggested' && p.stores?.includes(kind));
   }
   return TASK_PRESETS.filter((p) => (kind === 'seven_eleven' || p.source === 'suggested') && (!p.stores || p.stores.includes(kind)));

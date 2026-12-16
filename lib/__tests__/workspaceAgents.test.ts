@@ -36,10 +36,16 @@ describe('shared web agent routing', () => {
       expect(answerAiChatQuestion).toHaveBeenCalledWith(expect.anything(), 'S002', 'Demo', q,
         expect.objectContaining({
           agentFilter: 'supervisor', channel: 'web', booksEnrolled: false,
+          webAgent: { id: id === 'books' ? 'supervisor' : id, pack: 'c_store_gas', leadName: 'opsAi' },
           actor: { userId: 'demo', role: 'MANAGER', via: 'web' },
         }));
     }
   );
+  it('rejects an unknown specialist before consulting the model', async () => {
+    const res = await request('invented', 'OWNER', 'Show sales');
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(answerAiChatQuestion).not.toHaveBeenCalled();
+  });
   it('does not grant staff access through a specialist', async () => {
     const res = await request('close', 'STAFF', 'Show sales');
     expect(res.status).toHaveBeenCalledWith(403);

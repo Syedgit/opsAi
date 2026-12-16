@@ -1,0 +1,15 @@
+/* Embedded editors share the chat workspace's navigation and business selector. */
+html.workspaceEditor body > header,
+html.workspaceEditor #menuToggle,
+html.workspaceEditor .sidebar,
+html.workspaceEditor .sidebar-overlay,
+html.workspaceEditor .main-content > .top-bar,
+html.workspaceEditor #appSplash,
+html.workspaceEditor #ownAsk,
+html.workspaceEditor #opsaiTabBar,
+html.workspaceEditor #opsaiRail { display:none !important; }
+html.workspaceEditor body { min-width:0; padding:0 !important; margin:0 !important; }
+html.workspaceEditor .main-content { width:100% !important; max-width:none !important; margin:0 !important; padding:16px !important; }
+html.workspaceEditor main { min-width:0; padding-bottom:24px; }
+html.workspaceEditor .page-title { font-size:22px; }
+html.workspaceEditor .editorInbox { display:block; float:right; font-size:14px; font-weight:600; padding:8px 12px; background:white; border-radius:10px; text-decoration:none; color:#006951; }

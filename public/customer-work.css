@@ -1,0 +1,60 @@
+.serviceDesk, .serviceDesk form, .serviceStack, .serviceDesk label {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 12px;
+  min-width: 0;
+  color: var(--ink);
+  line-height: 1.5;
+}
+.serviceDesk label { gap: 5px; font-size: 13px; font-weight: 650; }
+.serviceDesk small { font-size: 13px; color: #496475; }
+.serviceDesk h3 { font-size: 19px; letter-spacing: -.03em; margin: 0; }
+.serviceDesk :is(input,select,textarea,button) {
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 11px;
+  border: 1px solid #cedde5;
+  background: white;
+  color: var(--ink);
+  padding: 9px 11px;
+  font: inherit;
+}
+.serviceDesk :is(input,select,textarea) { width: 100%; font-size: 16px; font-weight: 500; }
+.serviceDesk textarea { resize: vertical; min-height: 85px; }
+.serviceDesk button, .serviceDesk summary { cursor: pointer; color: var(--teal); font-weight: 650; }
+.serviceDesk summary { padding: 8px 0; }
+.serviceDesk details button { width: 100%; margin-top: 6px; }
+.serviceDesk button:hover { border-color: var(--teal); }
+.serviceDesk button:disabled { opacity: .55; cursor: default; }
+.serviceDesk :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+.serviceDesk .servicePrimary { background: var(--teal); color: white; border: 0; }
+.serviceHero, .serviceReceipt { display: grid; gap: 8px; padding: 16px; border-radius: 16px; background: white; }
+.serviceHero { background: linear-gradient(125deg, var(--deep), var(--lit)); color: white; }
+.serviceHero small { color: #f0f7fb; }
+.serviceDesk .serviceRow {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  text-align: left;
+  gap: 4px 8px;
+  padding: 14px;
+  border-color: var(--rule);
+}
+.serviceRow strong { color: var(--ink); }
+.serviceRow small { grid-column: 1/-1; font-weight: 500; }
+.serviceActions, .serviceReceipt div { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
+.serviceReceipt div { border-top: 1px solid var(--rule); padding-top: 10px; }
+.serviceActions button { flex: auto; }
+.serviceLine { display: grid; gap: 6px; grid-template-columns: minmax(0,1fr) 35% 40px; align-items: end; }
+.serviceTotal { text-align: right; padding: 12px; border-radius: 10px; background: var(--wash); color: var(--teal); font-size: 17px; }
+.serviceDesk [role=alert] { color: #9c3616; background: #fff5ed; border-radius: 10px; padding: 12px; }
+.serviceDesk [role=alert] button { display: block; margin-top: 6px; }
+@media print {
+  body:has(.serviceReceipt) :is(#toolPanel, #toolBody), body:has(.serviceReceipt) {
+    display: block !important; height: auto !important; width: 100% !important;
+    overflow: visible !important; border: 0 !important; background: white !important;
+  }
+  body:has(.serviceReceipt) > :not(#toolPanel),
+  #toolPanel:has(.serviceReceipt) > :not(#toolBody),
+  .serviceDesk > :not(.serviceReceipt) { display: none !important; }
+  .serviceReceipt div { break-inside: avoid; }
+}

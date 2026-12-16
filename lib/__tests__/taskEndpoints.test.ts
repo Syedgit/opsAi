@@ -6,6 +6,8 @@ const storeUpdate = jest.fn();
 const templateFindMany = jest.fn();
 const templateCreate = jest.fn();
 const templateCount = jest.fn();
+const nightUpsert = jest.fn();
+const nightPause = jest.fn();
 const runFindMany = jest.fn();
 const runFindFirst = jest.fn();
 const runUpdate = jest.fn();
@@ -22,7 +24,7 @@ jest.mock('@prisma/client', () => ({
       userStore: { findFirst: userStoreFindFirst, findMany: jest.fn().mockResolvedValue([]) },
       userDirectory: { findMany: jest.fn().mockResolvedValue([]) },
       storeConfig: { findUnique: storeFindUnique, update: storeUpdate },
-      taskTemplate: { findMany: templateFindMany, create: templateCreate, count: templateCount },
+      taskTemplate: { findFirst: jest.fn(), upsert: nightUpsert, updateMany: nightPause, findMany: templateFindMany, create: templateCreate, count: templateCount },
       taskRun: { findMany: runFindMany, findFirst: runFindFirst, update: runUpdate },
       inspectionReport: { findFirst: reportFindFirst, create: reportCreate },
     };
@@ -67,12 +69,95 @@ const asUser = (method: string, body?: unknown, query: Record<string, string> = 
 
 describe('Tasks API', () => {
   beforeEach(() => {
-    [userStoreFindFirst, storeFindUnique, storeUpdate, templateFindMany, templateCreate, templateCount, runFindMany, runFindFirst, runUpdate, reportFindFirst, reportCreate, pdfText, tick].forEach((m) => m.mockReset());
+    [nightUpsert, nightPause, userStoreFindFirst, storeFindUnique, storeUpdate, templateFindMany, templateCreate, templateCount, runFindMany, runFindFirst, runUpdate, reportFindFirst, reportCreate, pdfText, tick].forEach((m) => m.mockReset());
     reportFindFirst.mockResolvedValue(null);
     storeFindUnique.mockResolvedValue({ storeName: 'Rockaway', timezone: 'America/New_York', setupJson: { storeType: 'seven_eleven', open24h: true, fuel: false, shifts: [{ name: 'Morning', start: '06:00' }] } });
     templateFindMany.mockResolvedValue([]);
     runFindMany.mockResolvedValue([]);
     templateCount.mockResolvedValue(0);
+  });
+
+  it('lets a 7-Eleven manager enable one recurring check and pause it for that store', async () => {
+    userStoreFindFirst.mockResolvedValue({ role: 'MANAGER' });
+    const action = 'seven_nightly';
+    expect((await asUser('POST', { action, enabled: true })).status).toBe(200);
+    expect(nightUpsert.mock.calls[0][0]).toMatchObject({
+      where: { id: 'night-labels-S001', storeId: 'S001' },
+      create: { shift: 'Night', active: true, frequency: 'weekly', daysOfWeek: [0,1,2,3,4,5,6], points: 0 },
+    });
+    expect((await asUser('POST', { action, enabled: false })).status).toBe(200);
+    expect(nightPause).toHaveBeenCalledWith({ where: { id: 'night-labels-S001', storeId: 'S001' }, data: { active: false } });
+  });
+
+  it('keeps label controls off other businesses and denies staff writes', async () => {
+    const actions = [{ action: 'seven_nightly', enabled: true }, { action: 'seven_labels', text: 'Milk expires tomorrow' }];
+    userStoreFindFirst.mockResolvedValue({ role: 'STAFF' });
+    for (const action of actions) expect((await asUser('POST', action)).status).toBe(403);
+    userStoreFindFirst.mockResolvedValue({ role: 'OWNER' });
+    storeFindUnique.mockResolvedValue({ storeName: 'Office', timezone: 'America/New_York', setupJson: null });
+    for (const action of actions) expect((await asUser('POST', action)).status).toBe(403);
+    expect(nightUpsert).not.toHaveBeenCalled();
+    expect(templateCreate).not.toHaveBeenCalled();
+  });
+
+  it('saves a named container under the authorized store', async () => {
+    userStoreFindFirst.mockResolvedValue({ role: 'OWNER' });
+    templateCreate.mockResolvedValue({ id: 'milk' });
+    const response = await asUser('POST', { action: 'seven_labels', text: 'Creamer 1 expires tomorrow' });
+    expect(response.status).toBe(200);
+    expect(templateCreate.mock.calls[0][0].data).toMatchObject({ storeId: 'S001', fallback: 'label-exp:creamer 1|creamer 1' });
+  });
+
+  it('summarizes only this store’s tracked results, separate from the last visit', async () => {
+    userStoreFindFirst.mockResolvedValue({ role: 'OWNER' });
+    const query = { view: 'inspection', summary: '1' };
+    const empty = await asUser('GET', undefined, query);
+    expect(empty.body).toMatchObject({ storeId: 'S001', percent: null, last: null, issues: [] });
+    reportFindFirst.mockResolvedValue({ inspectedOn: new Date(), percent: 72.9, possible: 1129, earned: 823, findings: [{ standardId: 'FS6' }] });
+    const ids = ['FS6', 'AF1', 'OTHER1', 'OTHER2'];
+    templateFindMany.mockResolvedValue(ids.map(id => ({ id, standardId: id, active: true, frequency: 'weekly', points: id === 'AF1' ? 0 : 50, criticality: 'critical' })));
+    runFindMany.mockResolvedValue(ids.map(templateId => ({ templateId, status: 'MISSED', dueAt: new Date(Date.now() - 7200000), lateAfterMinutes: 30 })));
+    const result = await asUser('GET', undefined, query);
+    expect(result.body).toMatchObject({ percent: 0, atRisk: 150, failures: 4, repeats: 1, automatic: 1, last: { lost: 306, percent: 72.9 } });
+    expect((result.body.issues as { id: string }[]).map(f => f.id)).toEqual(['AF1', 'FS6', 'OTHER1']);
+    expect(result.body).not.toHaveProperty('templates');
+    expect(reportFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { storeId: 'S001' } }));
+  });
+
+  it('counts distinct store days and compares only earlier report months', async () => {
+    userStoreFindFirst.mockResolvedValue({ role: 'MANAGER' });
+    const midnight = new Date('2026-01-15T17:00:00Z');
+    jest.useFakeTimers().setSystemTime(midnight);
+    try {
+      reportFindFirst.mockResolvedValueOnce({ inspectedOn: new Date('2026-01-10'), percent: 80, findings: [] })
+        .mockResolvedValueOnce({ inspectedOn: new Date('2025-12-04'), percent: 75 });
+      templateFindMany.mockResolvedValue([{ id: 'milk', standardId: 'FS6', active: true, frequency: 'weekly', points: 50 }]);
+      runFindMany.mockResolvedValue(['01','12','12','14'].map(day => ({
+        templateId: 'milk', localDate: '2026-01-' + day, status: 'OPEN',
+        dueAt: new Date('2026-01-' + day + 'T12:00Z'), lateAfterMinutes: 60,
+      })));
+      const { body } = await asUser('GET', undefined, { view: 'inspection', summary: '1' });
+      expect(body).toMatchObject({ today: '2026-01-15', repeats: 1, issues: [{ id: 'FS6', days: 2, repeat: true }],
+        previous: { percent: 75 }, last: { percent: 80, lost: null } });
+      expect(reportFindFirst).toHaveBeenLastCalledWith(expect.objectContaining({
+        where: { storeId: 'S001', inspectedOn: { lt: new Date('2026-01-01') } },
+      }));
+    } finally { jest.useRealTimers(); }
+  });
+
+  it('restricts the chat summary to editors at participating 7-Eleven stores', async () => {
+    const query = { view: 'inspection', summary: '1' };
+    userStoreFindFirst.mockResolvedValue({ role: 'STAFF' });
+    expect((await asUser('GET', undefined, query)).status).toBe(403);
+    userStoreFindFirst.mockResolvedValue({ role: 'MANAGER' });
+    storeFindUnique.mockResolvedValue({ setupJson: {
+      storeType: 'seven_eleven', open24h: true, fuel: false, shifts: [{ name: 'Morning', start: '06:00' }],
+      priorities: { inspection: false, schedules: true, finances: true, emailAlerts: true },
+    } });
+    expect((await asUser('GET', undefined, query)).status).toBe(403);
+    storeFindUnique.mockResolvedValue({ setupJson: null });
+    expect((await asUser('GET', undefined, query)).status).toBe(400);
+    expect(reportFindFirst).not.toHaveBeenCalled();
   });
 
   it('predicts an inspection result from the store\'s own tasks and runs', async () => {
@@ -326,7 +411,7 @@ describe('Store setup (type, hours, shifts)', () => {
   };
 
   beforeEach(() => {
-    [userStoreFindFirst, storeFindUnique, storeUpdate, templateFindMany, templateCreate, templateCount, proposeMap].forEach((m) => m.mockReset());
+    [nightUpsert, nightPause, userStoreFindFirst, storeFindUnique, storeUpdate, templateFindMany, templateCreate, templateCount, proposeMap].forEach((m) => m.mockReset());
     storeFindUnique.mockResolvedValue({ storeName: 'Rockaway', timezone: 'America/New_York', setupJson: null });
     templateFindMany.mockResolvedValue([]);
     templateCreate.mockResolvedValue({ id: 'new' });
@@ -339,7 +424,7 @@ describe('Store setup (type, hours, shifts)', () => {
     expect(status).toBe(200);
     expect(body.setup).toBeNull();
     const types = body.storeTypes as Array<{ id: string; label: string; blurb: string; defaults: { open24h: boolean }; modules?: { vendors?: boolean; samples?: boolean } }>;
-    expect(types.map((t) => t.id)).toEqual(['seven_eleven', 'convenience', 'gas_station', 'office', 'shipping', 'real_estate', 'appointments', 'personal', 'other']);
+    expect(types.map((t) => t.id)).toEqual(['seven_eleven', 'convenience', 'gas_station', 'office', 'shipping', 'real_estate', 'appointments', 'clinic', 'barber', 'construction', 'handyman', 'food_service', 'personal', 'other']);
     expect(types[0]).toMatchObject({ label: '7-Eleven', defaults: { open24h: true } });
     expect(types[2]).toMatchObject({ label: 'Gas station (with or without a shop)' });
     expect(types.find((t) => t.id === 'shipping')).toMatchObject({ label: 'Shipping / UPS-style' });
@@ -404,6 +489,22 @@ describe('Store setup (type, hours, shifts)', () => {
       ['10:00', 'Morning', 'S001'],
       ['02:00', 'Night', 'S001'],
     ]);
+  });
+
+  it('adds a custom daily reminder only for the selected business', async () => {
+    userStoreFindFirst.mockResolvedValue({ role: 'OWNER' });
+    const dailyReminder = { title: 'Review open estimates', startTime: '10:15', evidence: 'either' };
+    const result = await asUser('POST', { action: 'setup_apply', setup, presetIds: [], dailyReminder });
+    expect(result.status).toBe(200);
+    expect(templateCreate.mock.calls[0][0].data).toMatchObject({ ...dailyReminder, frequency: 'weekly', daysOfWeek: [0, 1, 2, 3, 4, 5, 6], storeId: 'S001' });
+  });
+
+  it('rejects invalid reminder times before writing the setup', async () => {
+    userStoreFindFirst.mockResolvedValue({ role: 'OWNER' });
+    const dailyReminder = { title: 'Check supplies', startTime: '25:10', evidence: 'text' };
+    expect((await asUser('POST', { action: 'setup_apply', setup, presetIds: [], dailyReminder })).status).toBe(400);
+    expect(storeUpdate).not.toHaveBeenCalled();
+    expect(templateCreate).not.toHaveBeenCalled();
   });
 
   it('skips a task the store already has, and still saves the setup', async () => {
@@ -587,7 +688,7 @@ describe('Store type decides what a store sees', () => {
   };
 
   beforeEach(() => {
-    [userStoreFindFirst, storeFindUnique, templateFindMany, runFindMany, runFindFirst, reportFindFirst].forEach((m) => m.mockReset());
+    [nightUpsert, nightPause, userStoreFindFirst, storeFindUnique, templateFindMany, runFindMany, runFindFirst, reportFindFirst].forEach((m) => m.mockReset());
     userStoreFindFirst.mockResolvedValue({ role: 'OWNER' });
     templateFindMany.mockResolvedValue([]);
     runFindMany.mockResolvedValue([]);

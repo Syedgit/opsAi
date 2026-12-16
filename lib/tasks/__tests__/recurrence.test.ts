@@ -1,5 +1,7 @@
 import { describeSchedule, dueMinutesOfDay, occursOn, TaskTemplateInputSchema, type ScheduledTemplate } from '../schedule';
 import { daysBetween, monthPosition } from '../time';
+import { defaultSetup } from '../storeSetup';
+import { sendWhatsAppMessage, sendWhatsAppTextOrTemplate } from '../../whatsappMessaging';
 import { runTaskTick } from '../tick';
 import { getPreset, TASK_PRESETS } from '../presets';
 
@@ -178,8 +180,10 @@ function fakePrisma(templates: Row[]) {
         return row;
       },
       update: async ({ where, data }: { where: { id: string }; data: Row }) => Object.assign(runs.find((r) => r.id === where.id) as Row, data),
-      updateMany: async ({ where, data }: { where: { id: { in: string[] } }; data: Row }) => {
-        runs.filter((r) => where.id.in.includes(r.id as string)).forEach((r) => Object.assign(r, data));
+      updateMany: async ({ where, data }: { where: Row; data: Row }) => {
+        const found = runs.filter(r => matches(r, where));
+        found.forEach(r => Object.assign(r, data));
+        return { count: found.length };
       },
     },
     storeConfig: {
@@ -194,8 +198,10 @@ function fakePrisma(templates: Row[]) {
 }
 
 jest.mock('../../whatsappMessaging', () => ({
+  managerPhonesForStore: async () => [],
+  sendWhatsAppTextOrTemplate: jest.fn(async () => true),
   postToStoreGroups: async () => 1,
-  sendWhatsAppMessage: async () => true,
+  sendWhatsAppMessage: jest.fn(async () => true),
   sendWhatsAppGroupMessage: async () => true,
 }));
 
@@ -249,5 +255,41 @@ describe('the scheduler with the new recurrence', () => {
     expect(status('m')).toBe('OPEN');
     await runTaskTick(db as never, at('2026-10-29T16:00:00Z')); // 3 days and 2 hours later
     expect(status('m')).toBe('MISSED');
+  });
+});
+
+describe('7-Eleven label delivery', () => {
+  function setup(type: 'seven_eleven' | 'convenience') {
+    jest.clearAllMocks();
+    const db = fakePrisma([template({ frequency: 'once', shift: 'Night', startTime: '21:00', anchorDate: '2026-12-16',
+      fallback: 'label-exp:milk|milk|09:00', title: 'Milk', criticality: 'critical', remindEveryMinutes: 30 })]);
+    Object.assign(db.storeConfig, { findUnique: async () => ({ setupJson: defaultSetup(type), storeName: 'Shop', timezone: 'America/New_York', active: true }) });
+    Object.assign(db.userDirectory, { findMany: async () => [
+      { name: 'Casey', role: 'STAFF', phoneE164: 'evening' }, { name: 'Pat', role: 'STAFF', phoneE164: 'night' },
+      { name: 'Owner', role: 'OWNER', phoneE164: 'boss' },
+    ] });
+    Object.assign(db.pendingActions, { findMany: async () => [{ payloadJson: { schedule: { weekStart: '2026-12-13', employees: [
+      { name: 'Casey', shifts: [{ day: 'Tuesday', start: '14:00', end: '22:00' }] },
+      { name: 'Pat', shifts: [{ day: 'Tuesday', start: '22:00', end: '06:00' }] },
+    ] } } }] });
+    return (iso: string) => runTaskTick(db as never, at(iso));
+  }
+  it('routes at 9pm, hands off to the next shift and escalates only once', async () => {
+    const tick = setup('seven_eleven');
+    await tick('2026-12-16T01:55Z');
+    expect(sendWhatsAppTextOrTemplate).not.toHaveBeenCalled();
+    expect((await tick('2026-12-16T02:00Z')).alerted).toBe(1);
+    expect(jest.mocked(sendWhatsAppTextOrTemplate).mock.calls.map(c => c[1])).toEqual(['evening']);
+    expect((await tick('2026-12-16T03:00Z')).escalated).toBe(1);
+    expect(jest.mocked(sendWhatsAppTextOrTemplate).mock.calls.map(c => c[1])).toEqual(['evening', 'night', 'boss']);
+    await tick('2026-12-16T03:05Z');
+    expect(jest.mocked(sendWhatsAppTextOrTemplate).mock.calls.filter(c => c[1] === 'boss')).toHaveLength(1);
+  });
+  it('retains store-wide delivery and summary-only escalation elsewhere', async () => {
+    const tick = setup('convenience');
+    await tick('2026-12-16T02:00Z');
+    expect(jest.mocked(sendWhatsAppTextOrTemplate).mock.calls.map(c => c[1])).toEqual(['evening', 'night']);
+    await tick('2026-12-16T03:00Z');
+    expect(sendWhatsAppMessage).not.toHaveBeenCalled();
   });
 });

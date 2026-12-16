@@ -20,9 +20,9 @@ describe('store setup form', () => {
 
   it('describes 7-Eleven, gas, convenience, office, shipping, real estate, and other businesses for the setup form', () => {
     const ids = storeTypeOptions().map((t) => t.id);
-    expect(ids).toEqual(['seven_eleven', 'convenience', 'gas_station', 'office', 'shipping', 'real_estate', 'appointments', 'personal', 'other']);
+    expect(ids).toEqual(['seven_eleven', 'convenience', 'gas_station', 'office', 'shipping', 'real_estate', 'appointments', 'clinic', 'barber', 'construction', 'handyman', 'food_service', 'personal', 'other']);
     expect(storeTypeOptions().every((t) => t.blurb.length > 20)).toBe(true);
-    expect(storeTypeOptions().map((t) => t.family)).toEqual(['shop', 'shop', 'shop', 'desk', 'desk', 'desk', 'appointments', 'solo', 'other']);
+    expect(storeTypeOptions().map((t) => t.family)).toEqual(['shop', 'shop', 'shop', 'desk', 'desk', 'desk', 'appointments', 'appointments', 'appointments', 'other', 'other', 'shop', 'solo', 'other']);
   });
 
   it('starts a 7-Eleven open 24 hours with three shifts, and a gas station with fuel on', () => {
@@ -162,7 +162,7 @@ describe('placing the starter tasks around the shifts', () => {
     for (const type of STORE_TYPES) {
       for (const fuel of [false, true]) {
         const list = suggestTasks({ ...defaultSetup(type), fuel });
-        const min = type === 'seven_eleven' ? 20 : type === 'office' || type === 'shipping' || type === 'real_estate' || type === 'appointments' || type === 'personal' || type === 'other' ? 1 : 6;
+        const min = type === 'seven_eleven' ? 20 : ['gas_station', 'convenience'].includes(type) ? 6 : 1;
         expect(list.length).toBeGreaterThan(min);
         for (const s of list) {
           expect(s.title.length).toBeGreaterThan(0);
@@ -266,8 +266,8 @@ describe('which starter tasks are ticked', () => {
       expect(list.map((s) => s.presetId)).toEqual(expect.arrayContaining(['own-utility-bill', 'own-insurance']));
       const bills = list.filter((s) => s.presetId === 'own-utility-bill' || s.presetId === 'own-insurance');
       expect(bills.every((s) => s.bucket === 'weekly_monthly')).toBe(true);
-      const shop = type === 'seven_eleven' || type === 'convenience' || type === 'gas_station';
-      expect(bills.every((s) => s.recommended === !shop)).toBe(true);
+      const recommendBills = ['office','shipping','real_estate','appointments','personal','other'].includes(type);
+      expect(bills.every((s) => s.recommended === recommendBills)).toBe(true);
     }
   });
 
@@ -333,5 +333,19 @@ describe('starter tasks already on a store', () => {
     const milk = getPreset('fs6-milk-labels');
     expect(milk).toBeDefined();
     expect(presetIsOnStore(milk!, [{ title: 'Milk labels (our wording)', standardId: 'FS6' }])).toBe(true);
+  });
+});
+
+describe('service business onboarding', () => {
+  it.each(['barber', 'clinic', 'construction', 'handyman', 'food_service'] as const)('isolates %s starter routines', (type) => {
+    const setup = StoreSetupSchema.parse(defaultSetup(type));
+    const tasks = suggestTasks(setup);
+    const selected = tasks.filter(t => t.recommended);
+    expect(selected).toHaveLength(3);
+    expect(new Set(selected.map(t => t.template.startTime)).size).toBe(3);
+    expect(selected.every(t => t.presetId.startsWith('own-' + type + '-'))).toBe(true);
+    expect(tasks.every(t => !t.template.standardId && t.source === 'suggested')).toBe(true);
+    if (type === 'clinic') expect(selected.every(t => t.template.evidence === 'text')).toBe(true);
+    if (type === 'construction' || type === 'handyman') expect(selected.some(t => t.title.match(/quote|estimate/i))).toBe(true);
   });
 });

@@ -1,0 +1,102 @@
+details.waLink {
+  margin: 14px 0;
+  padding: 0;
+  border-radius: 16px;
+  background: white;
+  border: 1px solid #dae6ea;
+  color: #102d40;
+  text-align: left;
+}
+.waLink summary {
+  padding: 14px;
+  margin: 0 !important;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 700;
+  color: #102d40;
+}
+.waLink summary span {
+  margin-left: auto;
+  font-size: 13px;
+  color: #006b58;
+}
+.waLink > div {
+  padding: 0 15px 16px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.waLink p {
+  margin: 0 0 12px;
+  color: #415568;
+}
+.waLink label {
+  display: block;
+  font-weight: 600;
+}
+.waLink input {
+  width: 100%;
+  display: block;
+  box-sizing: border-box;
+  padding: 12px;
+  margin: 6px 0;
+  border-radius: 10px;
+  border: 1px solid #bdcdd6;
+  font-size: 16px;
+}
+.waLink button,
+.waLink div a {
+  display: block;
+  text-align: center;
+  width: 100%;
+  box-sizing: border-box;
+  background: #00765f;
+  color: white;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  border: none;
+  border-radius: 10px;
+  padding: 12px;
+  cursor: pointer;
+  margin-top: 10px;
+}
+.waLink button:disabled {
+  opacity: 0.6;
+}
+.waLink a + button {
+  color: #365269;
+  background: #eef4f7;
+}
+.waLink canvas:not([hidden]) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: auto;
+  image-rendering: pixelated;
+}
+
+.waLink details {
+  padding: 0;
+  border: 0;
+  margin: 4px 0;
+}
+.waLink details summary {
+  justify-content: center;
+  color: #006754;
+  font-size: 13px;
+}
+
+.waLink > summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  flex: none;
+}
+.waLink[open] > summary::after {
+  transform: rotate(225deg);
+}

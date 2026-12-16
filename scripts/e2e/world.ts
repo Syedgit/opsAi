@@ -79,6 +79,8 @@ function matches(row: Row, where: Row | undefined): boolean {
     const value = row[key];
     if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
       const c = cond as Row;
+      // Prisma scalar exclusion used to keep service records out of schedule results.
+      if (typeof c.not === 'string') return value !== c.not;
       if ('in' in c) return (c.in as unknown[]).includes(value);
       if ('gt' in c) return (value as Date) > (c.gt as Date);
       if ('gte' in c) return (value as Date) >= (c.gte as Date);

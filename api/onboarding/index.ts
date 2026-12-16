@@ -1,4 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { z } from 'zod';
+import { connectOwner, ConnectError } from '../../lib/whatsappConnect';
 import { PrismaClient } from '@prisma/client';
 import { getAuthUser } from '../../lib/apiAuth';
 import { getGroupSetupMode } from '../../lib/whatsappGroupConfig';
@@ -14,6 +16,30 @@ const prisma = new PrismaClient();
  */
 async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   const path = req.url?.split('?')[0] || '';
+
+  if (path.endsWith('/whatsapp') && req.method === 'POST') {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const actor = getAuthUser(req);
+    if (!actor) { res.status(401).json({ error: 'Sign in again.' }); return; }
+    const request = z.object({
+      storeId: z.string().regex(/^S[0-9]{3,10}$/),
+      action: z.enum(['status', 'start', 'finish']),
+      phone: z.string().max(32).optional(),
+      code: z.string().max(100).optional(),
+    }).strict().safeParse(req.body);
+    if (!request.success || !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) {
+      res.status(400).json({ error: 'Check the connection details.' });
+      return;
+    }
+    const { storeId, action, phone, code } = request.data;
+    try {
+      res.json(await connectOwner(prisma, actor.userId, storeId, action, phone, code));
+    } catch (error) {
+      if (error instanceof ConnectError) res.status(error.status).json({ error: error.message });
+      else res.status(409).json({ error: 'Could not verify this connection. Refresh and try again.' });
+    }
+    return;
+  }
 
   if (path.endsWith('/status') && req.method === 'GET') {
     const authUser = getAuthUser(req);

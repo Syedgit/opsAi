@@ -1,5 +1,5 @@
 /**
- * Zar's reasoning loop: the model reads the question and thread, calls data tools as many times
+ * Shared reasoning loop: the model reads the question and thread, calls data tools as many times
  * as it needs (seeing each result), then answers in its own words. Every dollar amount in the
  * reply must come from a tool result, so it can reason freely without inventing money.
  */
@@ -8,6 +8,7 @@ import { addDaysLocal, localDateString } from '../tasks/time';
 import { logApp, logAppError, serializeError } from '../requestLog';
 import { serializeToolResult, type AgentToolDef, type AgentToolExecutor } from './agentTools';
 import type { CrewToolId, ToolSlots } from './tools/catalog';
+import { webAgentBrief, type WebAgent } from './expertise';
 import type { ChatTurn } from './supervisor';
 
 const MAX_STEPS = 8;
@@ -93,6 +94,7 @@ export function buildAgentSystem(input: {
   timeZone: string;
   now: Date;
   channel: 'web' | 'whatsapp';
+  webAgent?: WebAgent;
   /** What confirmed data exists for this store (from loadDataCoverage). */
   coverage?: string;
 }): string {
@@ -102,7 +104,9 @@ export function buildAgentSystem(input: {
   const lastMonthEnd = addDaysLocal(monthStart, -1);
   const lastMonthStart = `${lastMonthEnd.slice(0, 7)}-01`;
   return [
-    `You are Zar, the operations assistant for ${input.storeName}. You talk with the owner or a manager in a ${input.channel === 'whatsapp' ? 'WhatsApp chat' : 'web chat'}.`,
+    input.channel === 'web' && input.webAgent
+      ? `You are the operations assistant for ${input.storeName}. You talk with the owner or a manager in a web chat.\n${webAgentBrief(input.webAgent)}`
+      : `You are Zar, the operations assistant for ${input.storeName}. You talk with the owner or a manager in a ${input.channel === 'whatsapp' ? 'WhatsApp chat' : 'web chat'}.`,
     `Today is ${weekdayName(today)} ${today} (${input.timeZone}). Yesterday was ${yesterday}. This month so far: ${monthStart} to ${today}. Last month: ${lastMonthStart} to ${lastMonthEnd}.`,
     ...(input.coverage ? ['', 'Data on file:', input.coverage] : []),
     '',
@@ -252,6 +256,7 @@ export async function runAgentLoop(input: {
   storeName: string;
   timeZone: string;
   channel: 'web' | 'whatsapp';
+  webAgent?: WebAgent;
   tools: AgentToolDef[];
   execute: AgentToolExecutor;
   now?: Date;
@@ -273,6 +278,7 @@ export async function runAgentLoop(input: {
         timeZone: input.timeZone,
         now: input.now ?? new Date(),
         channel: input.channel,
+        webAgent: input.webAgent,
         coverage: input.coverage,
       }),
     },

@@ -171,6 +171,19 @@
             background: linear-gradient(90deg, transparent, var(--mint), transparent);
             background-size: 200% 100%;
         }
+        .appStack { display:inline-flex; align-items:center; gap:9px; margin-top:12px; text-decoration:none; color:#0b6d60; }
+        .appStack img,.appGrid img { display:block; border-radius:25%; box-shadow:0 4px 10px #001b3814; }
+        .appStack span { padding:4px 7px; }
+        .arch .appGrid { display:grid; grid-template-columns:repeat(2, 1fr); width:min(100%,240px); margin:auto; gap:12px; }
+        .arch .appGrid li { background:none; padding:0; border:0; }
+        .appGrid button { cursor:pointer; width:100%; display:grid; place-items:center; min-height:96px; border-radius:22px; border:1px solid #ffffff26; background:linear-gradient(145deg,#ffffff15,#ffffff06); }
+        .appGrid button:is(:hover,[aria-pressed=true]) { background:#49d7ae25; border-color:#5bdbc1; }
+        .arch .core { display:grid; align-content:center; min-height:150px; border-radius:20px; background:radial-gradient(ellipse at top,#0c7666,#064537); }
+        @media (prefers-reduced-motion:no-preference) {
+          .appStack img,.appGrid img { transition:transform .22s ease; }
+          .appStack:hover img:nth-child(odd),.appGrid button:is(:hover,:focus-visible) img { transform:translateY(-4px) rotate(-4deg); }
+          .appGrid button[aria-pressed=true] img { transform:scale(1.1); }
+        }
         .pills { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
         .pills li { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; font-weight: 650; font-size: 14px; }
         .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -353,7 +366,7 @@
                     </article>
                     <article class="card reveal">
                         <h3>Use the tools you already have</h3>
-                        <p>WhatsApp for messages, Gmail for incoming mail, and Google Sheets for numbers you already keep.</p>
+                        <a class="appStack" href="#ecosystem" aria-label="Explore connected apps"><img width="36" height="36" src="/integrations/whatsapp.svg" alt="WhatsApp" title="WhatsApp"><img width="36" height="36" src="/integrations/gmail.svg" alt="Gmail" title="Gmail"><img width="36" height="36" src="/integrations/google-sheets.svg" alt="Google Sheets" title="Google Sheets"><img width="36" height="36" src="/icon.svg" alt="OpsAI app" title="OpsAI app"><span aria-hidden="true">↗</span></a>
                     </article>
                 </div>
             </div>
@@ -407,14 +420,14 @@
                 <h2 class="section-title" id="eco-title">Everything connected. Nothing scattered.</h2>
                 <p class="section-sub">Work can arrive from more than one place. What you confirm stays with that business.</p>
                 <div class="arch">
-                    <ul>
-                        <li>WhatsApp</li>
-                        <li>Gmail</li>
-                        <li>Google Sheets</li>
-                        <li>OpsAI app</li>
+                    <ul class="appGrid" aria-label="Explore apps">
+                        <li><button type="button" title="WhatsApp" aria-pressed="false" data-detail="Send a photo or a message from the floor. Review the draft before you save it."><img src="/integrations/whatsapp.svg" alt="WhatsApp" width="54" height="54"></button></li>
+                        <li><button type="button" title="Gmail" aria-pressed="false" data-detail="Set a rule for a sender or phrase to receive an alert when matching mail arrives."><img src="/integrations/gmail.svg" alt="Gmail" width="54" height="54"></button></li>
+                        <li><button type="button" title="Google Sheets" aria-pressed="false" data-detail="Mirror confirmed entries to the spreadsheet linked to this business."><img src="/integrations/google-sheets.svg" alt="Google Sheets" width="54" height="54"></button></li>
+                        <li><button type="button" title="OpsAI app" aria-pressed="false" data-detail="Ask an agent about sales or open invoices and tasks alongside the conversation."><img src="/icon.svg" alt="OpsAI app" width="54" height="54"></button></li>
                     </ul>
                     <div class="wires" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-                    <div class="core">
+                    <div class="core" aria-live="polite">
                         <strong>OpsAI Intelligence</strong>
                         <span>Reads the draft. Saves it after you confirm. Keeps the history.</span>
                     </div>
@@ -569,6 +582,18 @@
                 });
             });
 
+            const channels = document.querySelectorAll('.appGrid button');
+            const core = document.querySelector('.arch .core');
+            const defaultTitle = core.querySelector('strong').textContent;
+            const defaultSummary = core.querySelector('span').textContent;
+            channels.forEach(function (button) {
+                button.addEventListener('click', function () {
+                    const active = button.getAttribute('aria-pressed') !== 'true';
+                    channels.forEach(function (item) { item.setAttribute('aria-pressed', String(active && item === button)); });
+                    core.querySelector('strong').textContent = active ? button.querySelector('img').alt : defaultTitle;
+                    core.querySelector('span').textContent = active ? button.dataset.detail : defaultSummary;
+                });
+            });
             var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             if (!reduce) document.documentElement.classList.add('js');
             if (!reduce && 'IntersectionObserver' in window) {

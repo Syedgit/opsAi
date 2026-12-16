@@ -14,8 +14,9 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <link rel="stylesheet" href="/app-shell.css?v=15">
     <link rel="stylesheet" href="/app-ui.css?v=6">
-    <script src="/app-shell.js?v=22"></script>
-    <script src="/workspace.js?v=5"></script>
+    <script src="/app-shell.js?v=23"></script>
+    <script src="/customer-work.js?v=1"></script>
+    <script src="/workspace.js?v=16"></script>
     <title>OpsAI · Chat</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -422,7 +423,11 @@
             .composer-wrap { padding-left: 12px; padding-right: 12px; }
         }
     </style>
-    <link rel="stylesheet" href="/workspace.css?v=5">
+    <link rel="stylesheet" href="/workspace.css?v=13">
+    <link rel="stylesheet" href="/customer-work.css?v=1">
+    <link rel="stylesheet" href="/whatsapp-connect.css?v=2">
+    <script defer src="/vendor/ops-qr.js"></script>
+    <script src="/whatsapp-connect.js?v=3"></script>
 </head>
 <body>
     <div id="appSplash" aria-hidden="true"><img src="/icon-192.png" alt=""><span>opsAi</span></div>
@@ -432,7 +437,7 @@
         <select id="storeSelect" aria-label="Business"></select>
         <input type="search" id="findTool" placeholder="Search agents and tools" aria-label="Search agents and tools">
         <nav id="workspaceNav" aria-label="Agents and tools"></nav>
-        <div class="railFoot"><a id="settingsLink" target="_blank" rel="noopener" href="/dashboard?page=settings">Settings ↗</a>
+        <div class="railFoot"><button type="button" id="settingsLink" aria-controls="toolPanel" aria-expanded="false">Settings</button>
         <button type="button" id="logoutBtn">Log out</button></div>
     </aside>
     <div id="conversation">
@@ -440,16 +445,23 @@
             <button id="showNav" aria-label="Agents and tools" aria-expanded="false" aria-controls="rail">☰</button>
             <span id="leadAvatar"></span>
             <h1 id="topLead">Chat</h1>
+            <div id="channelDock" aria-label="Business apps" role="group" hidden></div>
             <button id="businessName" aria-label="Switch business"></button>
+            <div id="appearance">
+                <button id="themeButton" aria-label="Choose chat theme" aria-expanded="false" aria-controls="themeOptions" title="Chat theme">
+                    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c2 0 2-2 1.3-3.1-1-1.7.2-3.5 2-3.5h2.3C24 14.4 21 3 12 3Z"/><g fill="currentColor" stroke="none"><circle cx="7.2" cy="12" r="1.3"/><circle cx="10" cy="8" r="1.3"/><circle cx="15" cy="8" r="1.3"/></g></svg>
+                </button>
+                <div id="themeOptions" role="group" aria-label="Chat theme" hidden></div>
+            </div>
         </header>
         <div id="notice" role="status"></div>
         <main id="app"><div class="empty-state">Loading…</div></main>
     </div>
     <aside id="toolPanel" hidden aria-labelledby="toolTitle">
-        <header><h2 id="toolTitle"></h2><button id="expandPanel" aria-label="Resize panel">↕</button>
+        <header><button type="button" id="editorBack" hidden aria-label="Back to previous view">←</button><h2 id="toolTitle"></h2><button id="expandPanel" aria-label="Resize panel">↕</button>
         <button id="closeTool" aria-label="Close panel">×</button></header>
         <div id="toolBody" aria-live="polite"></div>
-        <a id="fullTool" target="_blank" rel="noopener"></a>
+        <a id="fullTool"></a>
     </aside>
 
 <script>
@@ -617,13 +629,13 @@
         dayRequest?.abort();
         const request = dayRequest = new AbortController();
         try {
-            const res = await fetch('/api/stores/dashboard?storeId=' + encodeURIComponent(storeId), { headers: authHeaders(), signal: request.signal, cache: 'no-store' });
+            const res = await fetch('/api/stores/dashboard?activeOnly=1&storeId=' + encodeURIComponent(storeId), { headers: authHeaders(), signal: request.signal, cache: 'no-store' });
             if (request.signal.aborted) return;
             if (!res.ok) { dayText = ''; dayData = null; return; }
             const data = await res.json();
             const store = stores.find(function (s) { return s.storeId === storeId; });
             if (request.signal.aborted) return;
-            if (data.storeId && data.storeId !== storeId) throw new Error('Store changed');
+            if (data.storeId !== storeId) throw new Error('Store changed');
             dayData = data;
             dayText = dayLines(data, store && store.modules);
         } catch (e) {
@@ -637,55 +649,15 @@
         return '<div class="rowline"><span>' + esc(label) + '</span><span>' + esc(String(value)) + '</span></div>';
     }
 
-    function pickMark(bg, ink, path) {
-        return '<span class="pick-mark" style="background:' + bg + ';color:' + ink + '" aria-hidden="true">' +
-            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg></span>';
-    }
-
     function thisStore() {
         return stores.find(function (s) { return s.storeId === storeId; }) || null;
     }
 
     function openPicks(locked) {
-        const store = thisStore();
-        const shop = !!(store && (store.storeType === 'seven_eleven' || store.storeType === 'convenience' || store.storeType === 'gas_station'));
-        const retailDates = !!(store && store.productDates);
-        const pending = dayData && dayData.pending ? dayData.pending : 0;
-        const flagged = dayData && typeof dayData.needsReview === 'number' ? dayData.needsReview : 0;
-        const picks = [
-            {
-                label: "Yesterday's brief",
-                hint: shop ? 'Yesterday’s sale, who’s on, and what’s due' : 'What came in yesterday and what still needs you',
-                ask: 'What needs attention from yesterday and today?',
-                mark: pickMark('#ecfdf5', '#166534', '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/>'),
-            },
-        ];
-        if (pending > 0) {
-            picks.push({
-                label: 'Waiting for OK',
-                hint: countLine(pending, 'item still needs a yes', 'items still need a yes'),
-                ask: 'What is waiting for OK? List each draft that still needs a yes.',
-                mark: pickMark('#fff7ed', '#c2410c', '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/>'),
-            });
-        }
-        if (flagged > 0) {
-            picks.push({
-                label: 'Flagged',
-                hint: countLine(flagged, 'entry to look at', 'entries to look at'),
-                ask: 'What is flagged? List each saved entry that still needs a review.',
-                mark: pickMark('#fef2f2', '#b91c1c', '<path d="M6 4v16"/><path d="M6 5h11l-2 3.5L17 12H6"/>'),
-            });
-        }
-        if (retailDates) {
-            picks.push({
-                label: "What's expiring",
-                hint: 'Dates coming up',
-                ask: 'What is expiring?',
-                mark: pickMark('#eff6ff', '#1d4ed8', '<circle cx="12" cy="12" r="8"/><path d="M12 8v4M12 16h.01"/>'),
-            });
-        }
+        const picks = workspace.suggestions(thisStore(), board, dayData, agentId, booksOn());
+        if (!picks.length) return '';
         return '<div class="open-picks">' + picks.map(function (pick) {
-            return '<button type="button" data-ask="' + esc(pick.ask) + '" data-label="' + esc(pick.label) + '"' + (locked ? ' disabled' : '') + '>' +
+            return '<button type="button" data-ask="' + esc(pick.ask) + '" data-label="' + esc(pick.label) + '"' + (pick.local ? ' data-local="1"' : '') + (locked ? ' disabled' : '') + '>' +
                 pick.mark + '<span><strong>' + esc(pick.label) + '</strong><em>' + esc(pick.hint) + '</em></span></button>';
         }).join('') + '</div>';
     }
@@ -739,6 +711,10 @@
             const pick = e.target.closest('[data-ask]');
             if (!pick || pick.disabled) return;
             const ask = pick.getAttribute('data-ask');
+            if (pick.dataset.local) {
+                workspace.navigate(ask, '');
+                return;
+            }
             if (document.querySelector('#crewForm textarea')?.value.trim()) {
                 note('err', 'Send or clear your draft before choosing a suggestion.');
                 return;
@@ -918,7 +894,7 @@
         workspace.showInsight(agentId === 'supervisor' && !sending);
         const waiting = list.length && list[list.length - 1].text === 'Thinking…';
         if (picks) {
-            picks.innerHTML = agentId === 'supervisor' ? openPicks(waiting) : '';
+            picks.innerHTML = openPicks(waiting);
             picks.classList.toggle('compactPicks', !!list.length);
         }
         if (!list.length) {
@@ -926,7 +902,6 @@
             if (agentId === 'supervisor' && canOwnerChat() && thisStore()?.role !== 'STAFF' && dayData) {
                 workspace.brief(msgs, dayData);
             }
-            workspace.showShortcuts(msgs);
             return;
         }
         msgs.innerHTML = list.map(function (m, i) {
@@ -993,7 +968,7 @@
                 '<button type="submit" class="send" id="crewSend" disabled aria-label="Send">↑</button>' +
                 '</form>' +
                 '<div class="composer-hint">Type, add a photo, or tap the mic' +
-                (booksOn() ? '' : ' · <a target="_blank" rel="noopener" href="/billing">Pro for books look-ups</a>') +
+                (booksOn() ? '' : ' · <a href="/billing">Pro for books look-ups</a>') +
                 '</div>';
         } else {
             html += '<div class="blocked">Owner or manager sign-in required for chat.</div>';
@@ -1175,7 +1150,7 @@
         workspace.clearInsight();
         if (canOwnerChat()) refreshDay().then(() => {
             const picks = document.getElementById('openPicks');
-            if (picks && agentId === 'supervisor' && !sending) picks.innerHTML = openPicks(false);
+            if (picks && !sending) picks.innerHTML = openPicks(false);
         });
         if (speak) speakAnswer(answer);
         if (ta && document.activeElement === document.body && matchMedia('(pointer:fine)').matches) ta.focus();
@@ -1241,7 +1216,10 @@
             refreshDay().then(() => {
                 if (dayData?.storeId === storeId) workspace.findInsight(board);
                 const picks = document.getElementById('openPicks');
-                if (picks && agentId === 'supervisor' && !ensureThread().length) renderMessages();
+                if (picks && !sending) {
+                    if (agentId === 'supervisor' && !ensureThread().length) renderMessages();
+                    else picks.innerHTML = openPicks(false);
+                }
             });
         } catch (e) {
             note('err', 'Could not load chat. ' + e.message);

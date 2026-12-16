@@ -18,7 +18,11 @@ import { routeIntent } from './understanding/intent';
 import { isWhereSavedQuestion, whereSavedReply } from './understanding/gate';
 import { isSheetConnected } from './googleSheetsRows';
 import { tryTaskEvidence } from './tasks/evidence';
-import { answerLabelMessage } from './tasks/productLabels';
+import { downloadWhatsAppMedia } from './whatsappMedia';
+import { readProductLabelPhoto, LABEL_PHOTO_OFF } from './tasks/labelPhoto';
+import { readStoredSetup } from './tasks/storeSetup';
+import { localDateString } from './tasks/time';
+import { LABEL_DATE_UNREADABLE, answerLabelMessage } from './tasks/productLabels';
 import { tryWhatsAppAiChat } from './aiChatAsk';
 import { tryOrderChatCorrection } from './understanding/orderChat';
 import { checkAiBudget } from './understanding/budget';
@@ -253,8 +257,35 @@ async function handleInboundWhatsApp(
 
   const storeProfile = await prisma.storeConfig.findUnique({
     where: { storeId },
-    select: { profileJson: true },
+    select: { profileJson: true, setupJson: true, timezone: true },
   });
+
+  // Explicit caption only. Uncaptioned proof, invoice photos and task numbers keep their routes.
+  if (mediaId && /^label$/i.test(text.trim()) && readStoredSetup(storeProfile?.setupJson)?.storeType === 'seven_eleven') {
+    let answer = LABEL_PHOTO_OFF;
+    let readPhoto = false;
+    try {
+      if ((await checkAiBudget(prisma, storeId)).allowed) {
+        const media = await downloadWhatsAppMedia(mediaId);
+        answer = LABEL_DATE_UNREADABLE;
+        if (media.mimeType.startsWith('image/')) {
+          const now = new Date();
+          readPhoto = true;
+          const label = await readProductLabelPhoto({
+            image: { base64: media.buffer.toString('base64'), mimeType: media.mimeType },
+            today: localDateString(now, storeProfile?.timezone || 'America/New_York'),
+          });
+          if (label.kind === 'label') answer = await answerLabelMessage(prisma, storeId, label.sentence, now) || LABEL_DATE_UNREADABLE;
+          if (label.kind === 'off') answer = LABEL_PHOTO_OFF;
+        }
+      }
+    } catch {
+      answer = 'Could not verify this label. Check the saved list or send the product and printed expiry as text.';
+    }
+    await sendWhatsAppMessage(prisma, phoneE164, answer, storeId);
+    await updateMessageLog(prisma, messageId, { classification: readPhoto ? 'PRODUCT_LABEL_PHOTO' : 'PRODUCT_LABEL', processed: true, storeId });
+    return;
+  }
 
   // Replies to shift tasks ("2 190F", a photo with caption 3) are proof for a task, not store data.
   if (isAgentEnabled(storeProfile?.profileJson, 'staff')) {

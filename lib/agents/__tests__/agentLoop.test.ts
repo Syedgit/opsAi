@@ -7,6 +7,7 @@ import {
   type AgentChatClient,
 } from '../agentLoop';
 import { agentToolDefs, untrustedOperands } from '../agentTools';
+import type { WebAgent } from '../expertise';
 import { evaluateArithmetic } from '../calc';
 
 type Reply = { content: string | null; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> };
@@ -76,6 +77,44 @@ describe('runAgentLoop', () => {
     now,
     env,
   };
+
+  const identities: Array<[WebAgent['id'], string, string]> = [
+    ['supervisor', 'River', 'business overview'],
+    ['close', 'Mira', 'daily close'],
+    ['finance', 'Jules', 'comparable periods'],
+    ['staff', 'Sam', 'required proof'],
+    ['books', 'Quinn', 'applied payments'],
+    ['followup', 'Avery', 'near deadlines'],
+  ];
+
+  it.each(identities)('keeps %s on the shared sales, invoice and task path', async (id, name, specialty) => {
+    const tools = ['get_sales_report', 'get_open_invoices', 'list_tasks'];
+    const { client, calls } = fakeClient([
+      { content: null, tool_calls: tools.map((tool, i) => call(tool, {}, String(i))) },
+      { content: 'Sales were $80. One bill is open and a task is overdue.' },
+    ]);
+    const execute = jest.fn(async (tool: string) => ({ data: tool === 'get_sales_report' ? { sales: 80 } : { count: 1 } }));
+    const result = await runAgentLoop({
+      ...base, webAgent: { id, pack: 'generic', leadName: 'River' },
+      question: 'Show my sales, open invoices and tasks.', client, execute,
+    });
+    expect(result).toMatchObject({ kind: 'answer', toolsUsed: tools });
+    expect(execute.mock.calls.map(([tool]) => tool)).toEqual(tools);
+    const prompt = (calls[0].messages[0] as { content: string }).content;
+    expect(prompt).toContain('display name is "' + name + '"');
+    expect(prompt).toContain(specialty);
+    expect(prompt).toContain('including work outside your specialty');
+    const shared = buildAgentSystem(base).split('Today is ')[1];
+    expect(prompt.split('Today is ')[1]).toEqual(shared);
+    expect(calls[1].messages[0]).toEqual(calls[0].messages[0]);
+  });
+
+  it('ignores a web identity on WhatsApp', () => {
+    const wa = { ...base, channel: 'whatsapp' as const };
+    expect(buildAgentSystem({ ...wa, webAgent: { id: 'close', pack: 'generic', leadName: 'River' } }))
+      .toEqual(buildAgentSystem(wa));
+    expect(buildAgentSystem(wa)).toContain('You are Zar,');
+  });
 
   it('calls tools, reads the results, then answers', async () => {
     const { client, calls } = fakeClient([

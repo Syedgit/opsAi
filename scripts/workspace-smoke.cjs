@@ -6,7 +6,8 @@ const stores = ['Second shop', 'Harbor Market'].map((storeName, i) => ({
   storeName,
   storeId: 'S00' + (i + 1),
   role: 'OWNER',
-  modules: {},
+  storeType: i ? 'seven_eleven' : 'office',
+  modules: { inspection: Boolean(i) },
 }));
 const agents = {
   leadName: 'Zar',
@@ -52,7 +53,8 @@ async function test(browser, width) {
   const errors = [],
     calls = [];
   p.on('pageerror', (err) => errors.push(err.message));
-  let mode = 'bill';
+  let inspection = 'empty';
+  let mode = 'bill', nightly = false, added = false;
   let denied = false, reportMode = 'ready';
   await p.route('**/*', async (route) => {
     const req = route.request(),
@@ -63,13 +65,49 @@ async function test(browser, width) {
     const key = u.searchParams.get('type');
     const send = (json) => route.fulfill({ json });
     switch (u.pathname) {
+      case '/api/stores/S002/whatsapp-group-provision':
+        assert.equal(req.method(), 'GET');
+        return send({canManage:true,autoProvisionEnabled:false,activeGroups:[]});
+      case '/api/onboarding/whatsapp': {
+        const body = req.postDataJSON();
+        assert.equal(body.storeId, 'S002');
+        if (body.action === 'status') return send({connected:false});
+        assert.equal(body.phone, '+12025550142');
+        if (body.action === 'start') return send({code:'example', expiresAt:Date.now()+300000, href:'https://wa.me/12025550144?text=Connect%20example'});
+        assert.equal(body.action,'finish');
+        return send({connected:true, ending:'0142'});
+      }
       case '/api/auth/me':
         return send({ user: { id: 'test-owner' } });
       case '/api/stores':
         return send({ stores: mode === 'staff' ? stores.map(s => ({ ...s, role: 'STAFF' })) : stores });
       case '/api/stores/tasks':
-        return send({ canEdit: mode !== 'staff', today: '2026-12-15', agents,
-          runs: [{ title: 'Cooler check', status: 'OPEN', escalated: ['bill', 'task'].includes(mode) }] });
+        if (u.searchParams.get('view') === 'inspection') {
+          if (u.searchParams.get('storeId') !== 'S002' || mode === 'staff' || req.method() !== 'GET' || u.searchParams.get('summary') !== '1') errors.push('Unexpected inspection request');
+          if (inspection === 'wrong') return send({ storeId: 'S001', percent: 99, issues: [] });
+          if (inspection === 'empty') return send({ storeId: 'S002', percent: null, issues: [], pending: 1, untracked: 8 });
+          return send({ storeId: 'S002', today: '2026-12-15', previous: { date: '2026-09-08', percent: 68.1 }, percent: 86, earned: 430, possible: 500, atRisk: 70,
+            critical: 1, repeats: 1, automatic: 0, pending: 2, untracked: 5, failures: 2,
+            issues: [
+              { id: 'FS6', title: 'Check milk dispenser labels', critical: true, repeat: true, days: 3, points: 50, reason: 'missed' },
+              { id: 'PF6', title: 'Check bun dates', points: 20, reason: 'not done' },
+            ], last: { date: '2026-10-13', percent: 72.9, lost: 306 } });
+        }
+        if (req.method() === 'POST') {
+          const data = req.postDataJSON();
+          if (u.searchParams.get('storeId') !== 'S002') errors.push('Wrong location');
+          if (data.action === 'seven_nightly') nightly = data.enabled;
+          else if (data.action === 'seven_labels') { added = true; return send({ message: 'Saved. Creamer 2 expires Dec 18.' }); }
+          else errors.push('Unexpected write');
+          return send({ success: true });
+        }
+        return send({ canEdit: mode !== 'staff', today: '2026-12-15', agents, plan: { features: { booksLookups: true } },
+          seven: u.searchParams.get('storeId') === 'S002' && mode !== 'staff' ? {
+            storeId: 'S002', nightly: nightly ? 'night' : null,
+            labels: [{ name: 'Creamer 1', date: '2026-12-16', time: '09:30' }, ...(added ? [{ name: 'Creamer 2', date: '2026-12-18' }] : [])],
+          } : undefined,
+          templates: [...(nightly ? [{ id: 'night', active: true, scheduleText: '2am daily' }] : []), { active: true, fallback: 'label-exp:sample', anchorDate: '2026-12-16' }],
+          runs: [{ title: 'Cooler check', assigned: ['Casey'], status: 'OPEN', escalated: ['bill', 'task'].includes(mode) }] });
       case '/api/stores/dashboard':
         return send({ storeId: u.searchParams.get('storeId'), today: { sales: 1, invoices: 3 }, pending: 2, needsReview: 1 });
       case '/api/stores/data':
@@ -138,13 +176,69 @@ async function test(browser, width) {
     await p.click('#crewSend');
   };
   try {
+    await p.goto(base + '/');
+    await p.locator('.appGrid button').first().waitFor();
+    for (const name of ['WhatsApp', 'Gmail', 'Google Sheets', 'OpsAI app']) {
+      await p.getByRole('button', {name, exact: true}).click();
+      assert.equal(await p.locator('.core strong').innerText(), name);
+    }
+    await p.locator('#ecosystem').evaluate(el => el.scrollIntoView({block:'start',behavior:'instant'}));
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await shot('apps');
     await p.goto(base + '/crew?storeId=S002', { waitUntil: 'domcontentloaded' });
     await ta.waitFor();
     await p.locator('.open-picks button').first().waitFor();
     assert.equal(await p.locator('[data-agent="followup"]').count(), 0);
-    await p.getByText('2 pending →').waitFor();
+    const picks = () => p.locator('#openPicks button').evaluateAll(items => items.map(b => b.dataset.label));
+    await p.locator('#openPicks [data-label="Review drafts"]').waitFor();
+    assert.deepEqual(await picks(), ["Today's brief", 'Review drafts', 'Flagged items']);
+    assert(await p.locator('.open-picks').evaluate(e => e.scrollWidth <= e.clientWidth + 1));
     await p.getByText('$420.00 due today · Orchard Supply', { exact: false }).waitFor();
+    inspection = 'ready';
+    await p.reload();
+    await p.locator('.focusReview').filter({ hasText: '7Clean · Critical' }).waitFor();
+    assert.match(await p.locator('.dailyInspection').innerText(), /86% estimated · 2 issues · 2 pending/);
+    await shot('proactive');
+    await p.click('.focusAsk');
+    assert.match(await ta.inputValue(), /FS6.*3 of the last 14 days/);
     assert.equal(calls.length, 0);
+    await ta.fill('');
+    await p.click('.focusReview');
+    await p.getByText(/Up 4.8 percentage points/).waitFor();
+    await shot('plan');
+    await p.getByText('Ask AI for a plan').click();
+    assert.match(await ta.inputValue(), /FS6/);
+    assert.equal(calls.length, 0);
+    await ta.fill('');
+    inspection = 'empty';
+    await p.reload();
+    await p.getByText('$420.00 due today · Orchard Supply', { exact: false }).waitFor();
+    inspection = 'ready';
+    assert.equal(calls.length, 0);
+    await menu();
+    const icons = p.locator('#channelDock a');
+    assert.equal(await icons.count(), 4);
+    for (const link of await icons.all()) {
+      assert(await link.isVisible());
+      assert.equal(new URL(await link.getAttribute('href'), base).searchParams.get('storeId'), 'S002');
+      await link.locator('img').evaluate(img => img.decode());
+    }
+    await shot('channels');
+    await icons.first().click();
+    await p.getByText('Not connected', {exact:true}).waitFor();
+    await p.waitForSelector('.waLink input');
+    await p.getByText(/Automatic invite links are off/).waitFor();
+    await shot('whatsapp');
+    await p.click('#closeTool');
+    for (const theme of ['Ocean', 'Mint', 'Iris']) {
+      await p.click('#themeButton');
+      await p.locator('#themeOptions [data-theme="' + theme + '"]').click();
+      assert.equal(await p.locator('body').getAttribute('data-theme'), theme);
+    }
+    await p.click('#themeButton');
+    await shot('theme');
+    await p.keyboard.press('Escape');
+    assert(await p.locator('#themeOptions').isHidden());
     await shot('chat');
     await p.click('.focusAsk');
     assert.match(await ta.inputValue(), /2026-12-15/);
@@ -217,15 +311,41 @@ async function test(browser, width) {
       assert(await p.locator('#crewForm').isVisible());
     }
     assert(await p.locator('#crewPhotoPending').isVisible());
+    const toolNames = () => p.locator('#workspaceNav [data-tool]').allTextContents();
+    const originalTools = await toolNames();
+    await menu();
+    await p.click('#settingsLink');
+    await p.locator('.workspaceSettings').waitFor();
+    assert.deepEqual(await toolNames(), originalTools);
+    assert.equal(await ta.inputValue(), 'Keep this draft');
+    assert(await p.locator('#crewPhotoPending').isVisible());
+    assert.equal(new URL(p.url()).pathname, '/crew');
+    assert.equal(await p.locator('.workspaceSettings a[href*="storeId=S002"]').count(), 10);
+    assert.equal(await p.locator('.workspaceSettings a[href*="admin-shifts"]').count(), 1);
+    await shot('settings');
+    const beforeConnect = calls.length;
+    await p.click('.waLink summary');
+    await p.fill('.waLink input', '+12025550142');
+    await p.click('.waLink button[type=submit]');
+    await p.waitForSelector('.waLink a');
+    if (width <= 760) {
+      assert(await p.locator('.waLink canvas').isHidden());
+      assert(await p.locator('.waLink a').isVisible());
+    }
+    assert(await p.locator('.waLink canvas').evaluate(c => c.width > 100 && c.getContext('2d').getImageData(20,20,1,1).data[0] < 100));
+    await shot('connect');
+    await p.getByText(/Owner number ending in 0142/).waitFor();
+    assert.equal(await ta.inputValue(),'Keep this draft');
+    assert.equal(calls.length, beforeConnect);
     await p.click('#crewPhotoPending button');
     await p.click('#closeTool');
     await menu();
     await p.click('#workspaceNav [data-agent=close]');
-    assert.equal(await p.locator('.shortcuts button').count(), 6);
+    assert.deepEqual(await picks(), ['Yesterday’s sales', 'Review drafts', 'Flagged items']);
     const beforeNavigation = calls.length;
     for (const [command, title] of [
       ['Mira, open sales', 'Sales'], ['Show me invoices', 'Invoices'], ['Open tasks', 'Tasks'],
-      ['Go to expenses', 'Expenses'], ['Show my schedule', 'Schedule'], ['Open reports', 'Reports'],
+      ['Go to expenses', 'Expenses'], ['Show my schedule', 'Schedule'], ['Open reports', 'Reports'], ['Open settings', 'Settings'],
     ]) {
       await ask(command);
       await p.locator('#toolTitle').filter({ hasText: title }).waitFor();
@@ -241,6 +361,28 @@ async function test(browser, width) {
     await p.locator('#toolBody').getByText('Cooler check').waitFor();
     assert.equal(calls.at(-1).agentId, 'close');
     assert.equal(calls.at(-1).storeId, 'S002');
+    await p.getByText('Scheduled · Casey').waitFor();
+    await p.locator('.readiness summary').click();
+    await p.getByText('FS6 · Critical · Repeat · missed').waitFor();
+    assert.match(await p.locator('.readiness').innerText(), /306 points lost/);
+    assert.equal(new URL(await p.locator('.readiness a').getAttribute('href'), base).searchParams.get('storeId'), 'S002');
+    assert(await p.locator('.readiness').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await shot('inspection');
+    inspection = 'wrong';
+    await p.getByText('Enable nightly check').click();
+    await p.getByText('Pause nightly check').waitFor();
+    await p.getByText('Retry inspection').waitFor();
+    assert(!(await p.locator('.readiness').innerText()).includes('99%'));
+    inspection = 'empty';
+    await p.getByText('Retry inspection').click();
+    await p.getByText('Awaiting checks').waitFor();
+    assert(!(await p.locator('.readiness').innerText()).includes('0%'));
+    inspection = 'ready';
+    await p.getByText('Add labels').click();
+    await p.getByLabel('Products and printed expiry dates').fill('Creamer 2 expires 2026-12-18');
+    await p.getByText('Save labels').click();
+    await p.getByText('Saved. Creamer 2 expires Dec 18.').waitFor();
+    assert(await p.locator('.labelInventory').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await shot('mira-tasks');
     await p.click('#closeTool');
     denied = true;
@@ -250,6 +392,7 @@ async function test(browser, width) {
     await menu();
     await p.click('#workspaceNav [data-agent=finance]');
     assert.equal(await ta.inputValue(), '');
+    assert.deepEqual(await picks(), ['Bills due', 'Expenses', 'Flagged items']);
     await ask('what is expiring');
     await p.getByText('No sample dates.').waitFor();
     assert.equal(calls.at(-1).agentId, 'finance');
@@ -265,7 +408,13 @@ async function test(browser, width) {
     assert.equal(await ta.inputValue(), '');
     assert.equal(await p.locator('.msg.you').count(), 0);
     await p.getByText('Second shop · Today').waitFor();
+    assert.equal(await p.locator('body').getAttribute('data-theme'), 'Iris');
+    assert.equal(new URL(await p.locator('#channelDock a').first().getAttribute('href'), base).searchParams.get('storeId'), 'S001');
     await p.locator('.focusReview').filter({ hasText: 'Overdue' }).waitFor();
+    await tool('tasks');
+    await p.locator('#toolBody').getByText('Cooler check').waitFor();
+    assert.equal(await p.locator('.labelInventory,.readiness,.dailyInspection').count(), 0);
+    await p.click('#closeTool');
     reportMode = 'wrong';
     await tool('summary');
     await p.getByText('Could not load this view.').waitFor();
@@ -275,7 +424,8 @@ async function test(browser, width) {
     await p.getByText('Daily figures unavailable.').waitFor();
     assert(!(await p.locator('#toolBody').innerText()).includes('$0.00'));
     await p.click('#closeTool');
-    await p.getByText('2 pending →').click();
+    assert.equal((await picks())[0], 'Office brief');
+    await p.locator('#openPicks [data-label="Review drafts"]').click();
     await p.locator('.msg.you').waitFor();
     assert.match(calls.at(-1).question, /List each draft/);
     assert.equal(calls.at(-1).storeId, 'S001');
@@ -294,6 +444,9 @@ async function test(browser, width) {
     mode = 'staff';
     await p.reload();
     await p.locator('.blocked').waitFor();
+    assert(await p.locator('#settingsLink').isHidden());
+    assert.deepEqual(await picks(), []);
+    assert.equal(await p.locator('#channelDock a').count(), 0);
     assert(await p.locator('#focusInsight').isHidden());
     assert.deepEqual(errors, []);
     console.log(width, 'passed');

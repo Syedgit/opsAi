@@ -22,7 +22,7 @@
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="stylesheet" href="/app-shell.css?v=15">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=21"></script>
+    <script src="/app-shell.js?v=23"></script>
     <title>opsAi · Admin</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -234,10 +234,11 @@
     const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
     const pageParams = new URLSearchParams(location.search);
+    const toolsHeading = pageParams.get('tool') === 'sheets' ? 'Google Sheets' : 'Email and tools';
     (function setAdminTitle() {
         const h = document.querySelector('header h1');
         let title = 'Admin';
-        if (pageParams.get('focus') === 'tools') title = 'Email and tools';
+        if (pageParams.get('focus') === 'tools') title = toolsHeading;
         else if (pageParams.get('focus') === 'gmail') title = 'Email alerts';
         else if (pageParams.get('view') === 'inspection') title = 'Inspection';
         if (h) h.textContent = title;
@@ -268,7 +269,7 @@
     const features = {}; // store-type switches for the starter list, e.g. { fuel: true }
 
     if (window.opsai) {
-        window.opsai.me().then(function (d) { if (!d) location.href = '/login'; });
+        window.opsai.me().then(function (d) { if (!d) (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; });
     }
     const authHeaders = () => ({ 'Content-Type': 'application/json' });
 
@@ -310,7 +311,7 @@
     async function api(method, body, query) {
         const qs = new URLSearchParams(Object.assign({ storeId: storeId }, query || {})).toString();
         const res = await fetch('/api/stores/tasks?' + qs, { method: method, headers: authHeaders(), body: body ? JSON.stringify(body) : undefined });
-        if (res.status === 401) { location.href = '/login'; return null; }
+        if (res.status === 401) { (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; return null; }
         let data = {};
         try { data = await res.json(); } catch (e) { /* not json */ }
         if (!res.ok) throw new Error(data.error || ('The server answered ' + res.status));
@@ -746,6 +747,11 @@
         shipping: 'Shipping / UPS-style',
         real_estate: 'Real estate',
         appointments: 'Salon / clinic / studio',
+        clinic: 'Clinic',
+        barber: 'Barber shop',
+        construction: 'Construction',
+        handyman: 'Handyman',
+        food_service: 'Food & cafés',
         personal: 'Personal / solo',
         other: 'Other business',
     };
@@ -1275,12 +1281,13 @@
         }
 
         let html = '<div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border,#e0e0e0);">';
-        html += '<h2 style="font-size:16px;margin:0 0 6px;">Tools</h2>';
-        html += '<p class="muted" style="margin-bottom:10px;">Connections belong to this business only. A Gmail login or spreadsheet linked on another location stays there.</p>';
+        if (only === 'sheets') html = '<div>';
+        else html += '<h2 style="font-size:16px;margin:0 0 6px;">Tools</h2>';
+        if (only !== 'sheets') html += '<p class="muted" style="margin-bottom:10px;">Connections belong to this business only. A Gmail login or spreadsheet linked on another location stays there.</p>';
         html += '<div class="tool-setup-list">';
 
         // WhatsApp
-        (function () {
+        if (only !== 'sheets') {
             const t = def('whatsapp', { icon: '/integrations/whatsapp.svg', name: 'WhatsApp', blurb: 'Field closes, invoices, and OK/FIX from the floor.' });
             const n = team.whatsapp.length;
             const status = n
@@ -1288,7 +1295,7 @@
                 : '<span class="tool-status warn">Needs people</span>';
             const actions = '<button type="button" class="small" data-admin-panel="admin-people">Manage WhatsApp people</button>';
             html += toolRow(t.icon, t.name, status, t.blurb, actions);
-        })();
+        }
 
         // Google Sheets
         (function () {
@@ -1330,7 +1337,7 @@
             html += toolRow(t.icon, t.name, status, t.blurb, actions);
         })();
 
-        html += gmailRow();
+        if (only !== 'sheets') html += gmailRow();
 
         html += '</div></div>';
         return html;
@@ -1557,7 +1564,7 @@
     function renderSetup() {
         if (!pageParams.get('panel') && !pageParams.get('focus')) return adminHomeHtml();
         if (pageParams.get('focus') === 'gmail' || pageParams.get('focus') === 'tools') {
-            const only = pageParams.get('focus') === 'gmail' ? 'gmail' : '';
+            const only = pageParams.get('focus') === 'gmail' ? 'gmail' : (pageParams.get('tool') === 'sheets' ? 'sheets' : '');
             return '<p class="admin-back"><a href="' + adminLink() + '">‹ Admin</a></p>' +
                 '<div class="card">' + (channelsCard(only) || '<p class="muted">Owners and managers connect tools for this business.</p>') + '</div>';
         }
@@ -1734,7 +1741,7 @@
         if (tabsEl) tabsEl.style.display = (!focusGmail && !focusTools && inspectionOn()) ? '' : 'none';
         const heading = document.querySelector('header h1');
         const onHome = view === 'setup' && !pageParams.get('panel') && !focusGmail && !focusTools;
-        if (heading) heading.textContent = onHome ? 'Admin' : (focusTools ? 'Email and tools' : (focusGmail ? 'Email alerts' : (view === 'inspection' ? 'Inspection' : 'Admin')));
+        if (heading) heading.textContent = onHome ? 'Admin' : (focusTools ? toolsHeading : (focusGmail ? 'Email alerts' : (view === 'inspection' ? 'Inspection' : 'Admin')));
         document.title = 'opsAi · ' + (heading ? heading.textContent : 'Settings');
         document.body.classList.toggle('admin-page', view === 'setup');
         const content = document.getElementById('content');
@@ -1852,7 +1859,7 @@
         if (!el) return;
         if (el.id === 'logoutBtn') {
             if (window.opsai && window.opsai.logout) window.opsai.logout();
-            else location.href = '/login';
+            else (window.opsai?.editorStore ? window.parent : window).location.href = '/login';
             return;
         }
         if (el.classList.contains('tab')) { view = el.dataset.view; editing = null; note('', ''); if (view === 'inspection') { loadInspection(); } else if (board) render(); return; }
@@ -1962,7 +1969,7 @@
                     headers: authHeaders(),
                     body: JSON.stringify({ storeId: storeId }),
                 });
-                if (res.status === 401) { location.href = '/login'; return; }
+                if (res.status === 401) { (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; return; }
                 const data = await res.json().catch(function () { return {}; });
                 if (!res.ok) throw new Error(data.error || ('Server answered ' + res.status));
                 if (board) board.gmail = data.gmail || { configured: true, connected: false, email: null, status: null, lastSyncAt: null, lastError: null, storeId: storeId, rules: [], builtinRules: [] };
@@ -1987,7 +1994,7 @@
                     headers: authHeaders(),
                     body: JSON.stringify({ id: ruleId, storeId: storeId }),
                 });
-                if (res.status === 401) { location.href = '/login'; return; }
+                if (res.status === 401) { (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; return; }
                 const data = await res.json().catch(function () { return {}; });
                 if (!res.ok) throw new Error(data.error || ('Server answered ' + res.status));
                 if (board && data.gmail) board.gmail = data.gmail;
@@ -2094,7 +2101,7 @@
                 danger: true,
             }))) return;
             if (await act({ action: 'deactivate_store' }, 'Business removed from the dashboard.')) {
-                location.href = '/crew';
+                window.opsai?.editorStore ? window.frameElement.openWorkspaceLink('/crew') : location.assign('/crew');
             }
             return;
         }
@@ -2301,7 +2308,7 @@
                         route: String(f.get('route') || 'dm').trim() || 'dm',
                     }),
                 });
-                if (res.status === 401) { location.href = '/login'; return; }
+                if (res.status === 401) { (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; return; }
                 const data = await res.json().catch(function () { return {}; });
                 if (!res.ok) throw new Error(data.error || ('Server answered ' + res.status));
                 if (board && data.gmail) board.gmail = data.gmail;
@@ -2434,7 +2441,7 @@
         const select = document.getElementById('storeSelect');
         try {
             const res = await fetch('/api/stores', { headers: authHeaders() });
-            if (res.status === 401) { location.href = '/login'; return; }
+            if (res.status === 401) { (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; return; }
             const data = await res.json();
             const stores = Array.isArray(data.stores) ? data.stores : [];
             if (stores.length === 0) { document.getElementById('content').innerHTML = '<div class="empty">You do not have a business yet.</div>'; return; }
@@ -2444,6 +2451,10 @@
                 o.textContent = s.storeName + ' (' + s.storeId + ')';
                 select.appendChild(o);
             });
+            if (window.opsai?.editorStore && (!stores.some(s => s.storeId === storeId) || storeId !== window.opsai.editorStore)) {
+                document.body.textContent = 'This business is no longer available. Refresh the workspace.';
+                return;
+            }
             if (!stores.some(function (s) { return s.storeId === storeId; })) storeId = stores[0].storeId;
             select.value = storeId;
             if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);

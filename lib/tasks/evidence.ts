@@ -21,7 +21,8 @@ import {
 import { notifyManagers } from './tick';
 import { downloadWhatsAppMedia } from '../whatsappMedia';
 import { createPhotoChecker, photoChecksLeft, type PhotoChecker, type PhotoVerdict } from './photoCheck';
-import { dateInText, isLabelKey, renewProductLabel } from './productLabels';
+import { readStoredSetup } from './storeSetup';
+import { ambiguousYear, dateInText, isLabelKey, renewProductLabel } from './productLabels';
 import { localDateString } from './time';
 import { isFuelPriceTaskTitle, looksLikeFuelPriceText } from '../understanding/fuelPrices';
 import type { AiUsageRecord } from '../understanding/usage';
@@ -176,9 +177,10 @@ export async function tryTaskEvidence(prisma: PrismaClient, input: EvidenceInput
     .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime() || a.code - b.code);
   if (open.length === 0) return false;
 
-  const store = await prisma.storeConfig.findUnique({ where: { storeId: input.storeId }, select: { timezone: true, storeName: true } });
+  const store = await prisma.storeConfig.findUnique({ where: { storeId: input.storeId }, select: { timezone: true, storeName: true, setupJson: true } });
   const timeZone = store?.timezone || 'America/New_York';
   const storeName = store?.storeName ?? input.storeId;
+  const seven = readStoredSetup(store?.setupJson)?.storeType === 'seven_eleven';
   const isStaff = input.role === 'STAFF';
 
   const parsed = parseTaskReply(text);
@@ -202,7 +204,7 @@ export async function tryTaskEvidence(prisma: PrismaClient, input: EvidenceInput
   if (code !== null && !mediaId) {
     const since = new Date(now.getTime() - PENDING_WINDOW_MS);
     const pending = await prisma.messageLog.findFirst({
-      where: { phoneE164: input.phoneE164, classification: PENDING_PHOTO_CLASS, createdAt: { gte: since } },
+      where: { ...(seven ? { storeId: input.storeId } : {}), phoneE164: input.phoneE164, classification: PENDING_PHOTO_CLASS, createdAt: { gte: since } },
       orderBy: { createdAt: 'desc' },
     });
     const target = open.find((r) => r.code === code);
@@ -238,6 +240,11 @@ export async function tryTaskEvidence(prisma: PrismaClient, input: EvidenceInput
     return true;
   }
 
+  if (seven && run.templateId === 'night-labels-' + input.storeId && !DONE_WORDS.test(rest) && !isProblemReport(rest)) {
+    await reply(prisma, input, 'After checking all labels reply “' + run.code + ' done”. Report an issue with “' + run.code + ' problem” and details.');
+    await finishLog(prisma, input.messageId, 'TASK_NEEDS_EVIDENCE', input.storeId);
+    return true;
+  }
   const hasPhoto = Boolean(mediaId);
   const hasText = rest.length > 0;
   const asRun = asMessageRun(run);
@@ -354,19 +361,35 @@ export async function tryTaskEvidence(prisma: PrismaClient, input: EvidenceInput
     }
   }
 
-  if (isLabelKey(run.fallback)) {
+  if (seven && isLabelKey(run.fallback) && !mediaId && /^removed$/i.test(rest)) {
+    const retired = await prisma.taskTemplate.updateMany({
+      where: { id: run.templateId, storeId: input.storeId, fallback: run.fallback, active: true },
+      data: { active: false },
+    });
+    if (!retired.count) {
+      await reply(prisma, input, 'This label changed. Check the current list before continuing.');
+      await finishLog(prisma, input.messageId, 'TASK_NEEDS_EVIDENCE', input.storeId);
+      return true;
+    }
+  } else if (isLabelKey(run.fallback)) {
     const today = localDateString(now, timeZone);
-    const nextDate = dateInText(rest, today) || (labelExpires && labelExpires > today ? labelExpires : null);
+    const nextDate = (seven && ambiguousYear(rest, today) ? null : dateInText(rest, today)) || (labelExpires && labelExpires > today ? labelExpires : null);
     if (!nextDate) {
       await reply(
         prisma,
         input,
+        seven ? 'Reply with the task number and the replacement date including year, or “' + run.code + ' removed” if pulled without replacement.' :
         `📸 Task ${run.code} · ${run.title}\nSend a photo of the new label close enough to read the date, or reply ${run.code} 1/20. The date has to be after today.`
       );
       await finishLog(prisma, input.messageId, 'TASK_NEEDS_EVIDENCE', input.storeId, photoUsage);
       return true;
     }
-    const moved = await renewProductLabel(prisma, run.templateId, nextDate, { today, now, timeZone, keepRunId: run.id });
+    const moved = await renewProductLabel(prisma, run.templateId, nextDate, { today, now, timeZone, keepRunId: run.id, storeId: input.storeId, seven });
+    if (seven && !moved) {
+      await reply(prisma, input, 'Check the current product and send a later replacement date including the year. This task remains open.');
+      await finishLog(prisma, input.messageId, 'TASK_NEEDS_EVIDENCE', input.storeId, photoUsage);
+      return true;
+    }
     if (moved) photoNote = [photoNote, `Next reminder ${moved.expiresOn}.`].filter(Boolean).join(' ');
   }
 

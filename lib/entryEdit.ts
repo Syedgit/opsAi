@@ -67,6 +67,9 @@ export function applyAdminEntryEdit(
   patches: EntryPatch[],
   opts: { clearFlags?: boolean; now?: Date } = {}
 ): AdminEntryEditResult {
+  if (payload._kind === 'service_customer' || payload._kind === 'service_work') {
+    return { ok: false, message: 'Use the customer workspace for this record.' };
+  }
   let next = { ...payload };
   const now = opts.now ?? new Date();
   const appliedFields: string[] = [];

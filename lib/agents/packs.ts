@@ -41,6 +41,7 @@ export const PACK_LABEL: Record<VerticalPack, string> = {
 /** Map every setup store type to one pack. */
 export function packForStoreType(storeType: StoreType | null | undefined): VerticalPack {
   switch (storeType) {
+    case 'barber':
     case 'appointments':
       return 'appointments';
     case 'office':
@@ -50,6 +51,10 @@ export function packForStoreType(storeType: StoreType | null | undefined): Verti
       return 'real_estate';
     case 'personal':
       return 'personal';
+    case 'clinic':
+    case 'food_service':
+    case 'construction':
+    case 'handyman':
     case 'other':
       return 'generic';
     case 'seven_eleven':

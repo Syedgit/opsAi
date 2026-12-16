@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { logger } from '../utils/logger';
 import { resolveStoreIdForIncomingMessage } from '../../lib/whatsappStoreResolution';
 import { applyGroupLifecycleEvent } from '../../lib/whatsappGroupLifecycle';
+import { recordConnectionMessage } from '../../lib/whatsappConnect';
 import { whatsappInboundParts } from '../../lib/whatsappInbound';
 
 // Webhook verification (Meta challenge)
@@ -96,6 +97,11 @@ async function processIncomingMessage(
   const phoneE164 = `+${message.from}`;
   const inbound = whatsappInboundParts(message);
   const text = inbound.messageText;
+  // Capture connection receipts before logging text or dispatching to the normal message queue.
+  if (message.type === 'text' && /^connect\s/i.test(text)) {
+    const { prisma } = await import('../config/database');
+    if (await recordConnectionMessage(prisma, text, phoneE164, groupId, phoneNumberId)) return;
+  }
   const imageId = inbound.mediaId || null;
   const messageType = inbound.mediaType || (message.type as string);
 

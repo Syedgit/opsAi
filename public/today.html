@@ -8,7 +8,7 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <link rel="stylesheet" href="/app-shell.css?v=15">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=21"></script>
+    <script src="/app-shell.js?v=23"></script>
     <title>opsAi · Today</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -125,10 +125,10 @@
         (async function boot() {
             if (window.opsai) {
                 const me = await window.opsai.me();
-                if (!me) { location.href = '/login'; return; }
+                if (!me) { (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; return; }
             }
             const res = await fetch('/api/stores');
-            if (res.status === 401) { location.href = '/login'; return; }
+            if (res.status === 401) { (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; return; }
             const list = await res.json();
             const stores = Array.isArray(list.stores) ? list.stores : [];
             const select = document.getElementById('storeSelect');
@@ -138,6 +138,10 @@
                 o.textContent = s.storeName + ' (' + s.storeId + ')';
                 select.appendChild(o);
             });
+            if (window.opsai?.editorStore && (!stores.some(s => s.storeId === storeId) || storeId !== window.opsai.editorStore)) {
+                document.body.textContent = 'This business is no longer available. Refresh the workspace.';
+                return;
+            }
             if (!stores.some(function (s) { return s.storeId === storeId; })) storeId = stores[0] ? stores[0].storeId : '';
             if (!storeId) { document.getElementById('app').innerHTML = '<p class="empty">No business yet.</p>'; return; }
             select.value = storeId;

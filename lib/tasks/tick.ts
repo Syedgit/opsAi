@@ -12,9 +12,10 @@ import { releaseAwaitingCloses } from '../understanding/awaitingText';
 import { maybeThursdayHoursText } from '../understanding/hoursDigest';
 import { alertMessage, reminderMessage, type MessageRun } from './messages';
 import { dueSoFar } from './schedule';
-import { labelDueToday } from './productLabels';
+import { shiftRoster } from './sevenShift';
+import { clockOfKey, isLabelKey, labelDueToday } from './productLabels';
 import { readStoredSetup, shiftReminderTimes, usesShiftMiddle } from './storeSetup';
-import { localDateString } from './time';
+import { localDateString, localToUtc, parseHHMM } from './time';
 import { logApp, logAppError, maskPhone, serializeError } from '../requestLog';
 import { taskAlertsEnabled } from '../notify/channels';
 import {
@@ -286,7 +287,10 @@ export async function deliverToStore(
 }
 
 /** Owners and managers of the store, by private message (includes owner phone linked from another business you own). */
-export async function notifyManagers(prisma: PrismaClient, storeId: string, text: string): Promise<number> {
+export async function notifyManagers(prisma: PrismaClient, storeId: string, text: string, fallback?: TemplateFallback): Promise<number> {
+  const send = (phone: string) => fallback
+    ? sendWhatsAppTextOrTemplate(prisma, phone, text, storeId, fallback)
+    : sendWhatsAppMessage(prisma, phone, text, storeId);
   const members = await prisma.userDirectory.findMany({ where: { storeId, isActive: true } });
   const seen = new Set<string>();
   let sent = 0;
@@ -294,13 +298,13 @@ export async function notifyManagers(prisma: PrismaClient, storeId: string, text
     if (member.role !== 'OWNER' && member.role !== 'MANAGER') continue;
     if (seen.has(member.phoneE164)) continue;
     seen.add(member.phoneE164);
-    if (await sendWhatsAppMessage(prisma, member.phoneE164, text, storeId)) sent += 1;
+    if (await send(member.phoneE164)) sent += 1;
   }
   if (sent > 0) return sent;
   for (const phone of await managerPhonesForStore(prisma, storeId)) {
     if (seen.has(phone)) continue;
     seen.add(phone);
-    if (await sendWhatsAppMessage(prisma, phone, text, storeId)) sent += 1;
+    if (await send(phone)) sent += 1;
   }
   return sent;
 }
@@ -320,6 +324,8 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
   const timeZone = store.timezone || 'America/New_York';
   const today = localDateString(now, timeZone);
   const setup = readStoredSetup(store.setupJson);
+  const seven = setup?.storeType === 'seven_eleven';
+  if (!seven) templates = templates.filter(t => t.id !== 'night-labels-' + storeId);
   const byId = new Map(templates.map((t) => [t.id, t]));
   // When alerts are off we still advance run state so turning them back on does not dump a backlog.
   const alertsOn = taskAlertsEnabled(store.profileJson);
@@ -337,6 +343,10 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
     const openAlready = openRows.some((run) => run.templateId === template.id);
     const labelDue = labelDueToday(template, today, timeZone, openAlready);
     if (labelDue === 'later') continue;
+    // Recover at midnight if the previous evening's tick was missed.
+    if (seven && labelDue && template.anchorDate === today && localDateString(template.createdAt, timeZone) < today) {
+      labelDue.startTime = '00:00';
+    }
     const mids = !labelDue && setup && usesShiftMiddle(template) ? shiftReminderTimes(setup, template.shift) : null;
     const schedules = labelDue
       ? [{ ...template, frequency: 'once', anchorDate: today, startTime: labelDue.startTime }]
@@ -407,44 +417,98 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
   const gone = new Set([...cancelled, ...toClose]);
   const live = open.filter((r) => !gone.has(r.id)).sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime() || a.code - b.code);
 
+  const roster = seven && alertsOn && live.length
+    ? await shiftRoster(prisma, storeId, timeZone).catch(() => null) : null;
+  function batches(rows: RunRow[], handoff = false) {
+    const groups = new Map<string, { phones: string[]; rows: RunRow[] }>();
+    for (const run of rows) {
+      const phones = roster && byId.get(run.templateId)?.shift
+        ? roster.at(handoff ? now : run.dueAt).map(person => person.phoneE164).sort() : [];
+      const key = phones.join(',');
+      const batch = groups.get(key) ?? { phones, rows: [] as RunRow[] };
+      batch.rows.push(run);
+      groups.set(key, batch);
+    }
+    return groups.values();
+  }
+  async function deliver(phones: string[], text: string, fallback?: TemplateFallback) {
+    if (!phones.length) return deliverToStore(prisma, storeId, text, fallback);
+    let sent = 0;
+    for (const phone of phones) {
+      if (await sendWhatsAppTextOrTemplate(prisma, phone, text, storeId, fallback)) sent++;
+    }
+    return sent || notifyManagers(prisma, storeId, text, fallback);
+  }
+
+  const dueLabels = seven ? templates.filter(t => isLabelKey(t.fallback) && t.anchorDate && t.anchorDate <= addDaysLocal(today, 1)) : [];
+  function instructions(run: RunRow) {
+    const message = byId.get(run.templateId)?.instructions;
+    if (!seven || run.templateId !== 'night-labels-' + storeId) return message;
+    const count = templates.filter(t => isLabelKey(t.fallback)).length;
+    return [message, count + ' saved labels · ' + dueLabels.length + ' due through tomorrow.',
+      ...dueLabels.slice(0, 5).map(t => t.title), 'Send “show labels” for the list.'].join('\n');
+  }
+
   // 3a. Announce what just came due, in one message (or quietly mark alerted when muted).
   const fresh = live.filter((r) => !r.alertedAt);
-  if (fresh.length > 0) {
-    const text = alertMessage(store.storeName, fresh.map((r) => toMessageRun(r, byId.get(r.templateId)?.instructions)), timeZone);
+  for (const { phones, rows: batch } of batches(fresh)) {
+    const text = alertMessage(store.storeName, batch.map((r) => toMessageRun(r, instructions(r))), timeZone);
     const ok = alertsOn
-      ? (await deliverToStore(prisma, storeId, text, taskDueFallback(store.storeName, fresh, timeZone))) > 0
+      ? (await deliver(phones, text, taskDueFallback(store.storeName, batch, timeZone))) > 0
       : true;
     if (ok) {
-      await prisma.taskRun.updateMany({ where: { id: { in: fresh.map((r) => r.id) } }, data: { alertedAt: now } });
-      fresh.forEach((r) => (r.alertedAt = now));
-      if (alertsOn) result.alerted += fresh.length;
+      await prisma.taskRun.updateMany({ where: { id: { in: batch.map((r) => r.id) } }, data: { alertedAt: now } });
+      batch.forEach((r) => (r.alertedAt = now));
+      if (alertsOn) result.alerted += batch.length;
     }
   }
 
   // 3b. Remind about open tasks whose own reminder interval has passed, in one message.
   const nag = live.filter((r) => {
-    if (!r.alertedAt || fresh.includes(r) || r.reminderCount >= MAX_REMINDERS) return false;
+    if (!r.alertedAt || fresh.includes(r)) return false;
+    if (seven && isLabelKey(r.fallback) && byId.get(r.templateId)?.anchorDate === today) {
+      const clock = clockOfKey(r.fallback);
+      const minute = clock ? parseHHMM(clock) : null;
+      if (minute != null) {
+        const warning = localToUtc(today, minute, timeZone).getTime() - 3600000;
+        if (now.getTime() >= warning && (r.lastReminderAt ?? r.alertedAt).getTime() < warning) return true;
+      }
+    }
+    if (r.reminderCount >= MAX_REMINDERS) return false;
     const every = (byId.get(r.templateId)?.remindEveryMinutes ?? DEFAULT_REMIND_MINUTES) * 60000;
     return now.getTime() - (r.lastReminderAt ?? r.alertedAt).getTime() >= every;
   });
-  if (nag.length > 0) {
-    const text = reminderMessage(store.storeName, nag.map((r) => toMessageRun(r)), timeZone, now);
-    const ok = alertsOn ? (await deliverToStore(prisma, storeId, text)) > 0 : true;
+  for (const { phones, rows: batch } of batches(nag, true)) {
+    const text = reminderMessage(store.storeName, batch.map((r) => toMessageRun(r)), timeZone, now);
+    const ok = alertsOn ? (await deliver(phones, text, phones.length ? taskDueFallback(store.storeName, batch, timeZone) : undefined)) > 0 : true;
     if (ok) {
-      for (const r of nag) {
+      for (const r of batch) {
         await prisma.taskRun.update({ where: { id: r.id }, data: { lastReminderAt: now, reminderCount: r.reminderCount + 1 } });
       }
-      if (alertsOn) result.reminded += nag.length;
+      if (alertsOn) result.reminded += batch.length;
     }
   }
 
-  // 4. Mark overdue runs as escalated for the board, but do not WhatsApp the owner —
-  // they get a brief daily / weekly summary instead (see tickAdminSummaries).
   const stale = live.filter((r) => {
     if (r.escalatedAt || !r.alertedAt) return false;
     const minutes = byId.get(r.templateId)?.escalateAfterMinutes ?? DEFAULT_ESCALATE_MINUTES;
     return now.getTime() - r.dueAt.getTime() >= minutes * 60000;
   });
+  if (seven && alertsOn) {
+    for (const run of stale.filter(r => r.criticality === 'critical' || isLabelKey(r.fallback))) {
+      // Claim before sending so overlapping cron calls cannot both notify managers.
+      const where = { id: run.id, storeId, status: 'OPEN', escalatedAt: null };
+      const claim = await prisma.taskRun.updateMany({ where, data: { escalatedAt: now } });
+      stale.splice(stale.indexOf(run), 1);
+      if (!claim.count) continue;
+      const names = byId.get(run.templateId)?.shift && roster?.at(run.dueAt).map(m => m.name).join(', ');
+      const text = [store.storeName, 'Overdue #'+run.code+' · '+run.title, names && 'Scheduled: '+names,
+        'Please check with the shift and resolve this task.'].filter(Boolean).join('\n');
+      const sent = await notifyManagers(prisma, storeId, text, taskDueFallback(store.storeName, [run], timeZone)).catch(() => 0);
+      if (sent) result.escalated++;
+      else await prisma.taskRun.updateMany({ where: { ...where, escalatedAt: now }, data: { escalatedAt: null } });
+    }
+  }
   if (stale.length > 0) {
     await prisma.taskRun.updateMany({ where: { id: { in: stale.map((r) => r.id) } }, data: { escalatedAt: now } });
     result.escalated += stale.length;

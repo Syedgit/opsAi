@@ -22,7 +22,7 @@
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="stylesheet" href="/app-shell.css?v=15">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=21"></script>
+    <script src="/app-shell.js?v=23"></script>
     <title>Plan and usage - opsAi</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -51,7 +51,8 @@
         .btn.secondary:hover { background: var(--bg-light); }
         .btn:disabled { opacity: 0.65; cursor: default; }
         .pay-sheet {
-            position: fixed; inset: 0; z-index: 80;
+            /* Keep the close action above the mobile shell's tab bar. */
+            position: fixed; inset: 0; z-index: 2147481100;
             background: rgba(17, 17, 17, 0.45);
             display: flex; align-items: flex-end; justify-content: center;
             padding: 16px; padding-bottom: max(16px, env(safe-area-inset-bottom));
@@ -59,6 +60,7 @@
         .pay-sheet[hidden] { display: none !important; }
         .pay-sheet-card {
             width: min(440px, 100%);
+            max-height: 100%; overflow-y: auto;
             background: #fff;
             border-radius: 16px;
             padding: 24px 22px 20px;
@@ -120,7 +122,7 @@
     </main>
     <script>
         if (window.opsai) {
-            window.opsai.me().then(function (d) { if (!d) window.location.href = '/login'; });
+            window.opsai.me().then(function (d) { if (!d) (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; });
         }
         const params = new URLSearchParams(window.location.search);
         function esc(value) {
@@ -153,7 +155,7 @@
                 err.status = res.status;
                 throw err;
             }
-            if (data.url) window.location.href = data.url;
+            if (data.url) (window.opsai?.editorStore ? window.parent : window).location.href = data.url;
             return data;
         }
         function showBanner(kind, html) {

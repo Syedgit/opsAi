@@ -14,3 +14,20 @@ Run equivalent web and WhatsApp questions on two isolated stores with different 
 The active agent controls the chat identity, history and draft. All enabled web agents use the same role, plan and business-specific tool checks. The web ask handler uses supervisor routing for fallback questions as well as the main shared tool loop. WhatsApp routing is unchanged.
 
 Explicit navigation such as “Mira, open invoices” is handled locally by public/workspace.js. It selects an existing authorized destination without adding a chat turn. Requests with extra details, multiple subjects or an attachment follow the normal chat path. Replies can link to several available panels. These shortcuts use topic words from the reply and do not run actions or automatically filter the panel by the requested period.
+
+## Phase 1 · Web agent expertise
+
+For normal web questions, the API resolves the selected agent from the validated agent ID and the authorized store's crew configuration. A disabled specialist uses the operations lead. Unknown IDs are rejected. The store's lead display name and the catalog's specialist names match the workspace. The primary model reply identifies the responding agent.
+
+| Agent | Emphasis when relevant |
+|---|---|
+| Operations lead | Summarize the most important finding across the business |
+| Mira | Reconcile a business day's close, cash, cards, payouts and deposits |
+| Jules | Compare performance and explain financial changes using evidence |
+| Sam | Check shift coverage, task status, deadlines and proof |
+| Quinn | Trace individual invoices, payments and remaining balances |
+| Avery | Prioritize overdue work, pending confirmations and review flags |
+
+The instructions live in lib/agents/expertise.ts. The combination of store, actor, plan, channel and business type still determines tool availability. Selection adds no tool, removes no tool and does not trigger another model call. The same reasoning loop processes the whole request, including questions spanning multiple specialties. The explicit navigation shortcuts, direct photo and close handling, approval rules, verified fallback, and WhatsApp path retain their prior behavior.
+
+To disable the added prompt layer, omit webAgent in api/stores/ask.ts. The existing shared loop and supervisor routing work without it. No data migration is required.

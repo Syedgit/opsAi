@@ -43,7 +43,7 @@ function canTouchRole(actor: TeamActor, existing: TeamRole): boolean {
   return canAssign(actor, existing);
 }
 
-export async function loadStoreTeam(prisma: PrismaClient, storeId: string): Promise<StoreTeam> {
+export async function loadStoreTeam(prisma: Pick<PrismaClient, 'userDirectory' | 'userStore'>, storeId: string): Promise<StoreTeam> {
   const [whatsapp, memberships] = await Promise.all([
     prisma.userDirectory.findMany({
       where: { storeId, isActive: true },

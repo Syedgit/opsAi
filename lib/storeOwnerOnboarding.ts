@@ -45,7 +45,7 @@ function defaultSheetId(): string {
 }
 
 /**
- * Creates a store for an owner and links them as OWNER. The first store also registers the owner's phone in
+ * Creates a store for an owner and links them as OWNER. Only a verified WhatsApp signup may register a phone in
  * user_directory; later stores reuse it. Starts WhatsApp group provision when Meta env is set.
  */
 export async function completeOwnerStoreOnboarding(
@@ -78,7 +78,7 @@ export async function completeOwnerStoreOnboarding(
         error: `You have reached the limit of ${maxStoresPerOwner()} stores. Contact support to add more.`,
       };
     }
-  } else {
+  } else if (input.ownerPhoneE164.trim()) {
     phone = normalizeOwnerPhoneE164(input.ownerPhoneE164);
     if (!phone) {
       return {
@@ -87,6 +87,14 @@ export async function completeOwnerStoreOnboarding(
         error: 'Invalid phone number. Use international format with country code, e.g. +15551234567',
       };
     }
+    // A typed number is not proof of ownership. Email signups connect separately.
+    const verified = await prisma.user.findFirst({
+      where: { id: input.userId, isActive: true, provider: 'whatsapp', providerId: phone },
+      select: { id: true },
+    });
+    if (!verified) phone = null;
+  }
+  if (phone) {
     const phoneTaken = await prisma.userDirectory.findUnique({
       where: { phoneE164: phone },
     });
@@ -146,6 +154,9 @@ export async function completeOwnerStoreOnboarding(
     return { ok: false, status: 500, error: 'Could not allocate a store ID. Try again.' };
   }
 
+  if (!phone && !isAdditionalStore) {
+    return { ok: true, storeId, provision: { status: 'skipped', reason: 'Connect WhatsApp later in Settings.' } };
+  }
   if (!isGroupAutoProvisionEnabled()) {
     return {
       ok: true,

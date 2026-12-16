@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-app-shell="app">
+<html lang="en" data-app-shell="app" data-defer-install>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -22,7 +22,7 @@
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="stylesheet" href="/app-shell.css?v=4">
     <link rel="stylesheet" href="/app-ui.css?v=6">
-    <script src="/app-shell.js?v=19"></script>
+    <script src="/app-shell.js?v=24"></script>
     <script src="/close-scene.js?v=2"></script>
     <title>Set up your business - opsAi</title>
     <style>
@@ -256,7 +256,34 @@
         .vendor-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
         .vendor-row input[type="text"] { flex: 1.2; padding: 10px 12px; border: 2px solid var(--border); border-radius: 8px; font-size: 16px; min-height: 44px; }
         .vendor-row select { flex: 1.4; padding: 10px 12px; border: 2px solid var(--border); border-radius: 8px; font-size: 16px; min-height: 44px; }
+        body.ops-auth-page { --primary:#00765f; --primary-dark:#005849; --text:#0a2437; background:linear-gradient(145deg,#e6f7f3,#f3f6fa 55%); }
+        .auth-container { box-shadow:0 16px 60px #0a35480a; }
+        .auth-container .btn-primary,.auth-container .btn-secondary { border-radius:13px; }
+        .biz-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+        .biz-card { flex-direction:row; text-align:left; border:1px solid #dae5ea; border-radius:14px; padding:11px; background:white; }
+        .biz-card:hover,.biz-card:focus-visible { border-color:var(--primary); background:#f0fcf8; }
+        .biz-mark,.biz-mark svg { width:40px; height:40px; border-radius:13px; box-shadow:none; flex:none; }
+        .auth-container .form-group label.check-row { display:flex; align-items:center; gap:10px; margin:12px 0; }
+        .auth-container input[type=checkbox] { width:18px; height:18px; min-height:0; flex:none; margin:0; accent-color:var(--primary); }
+        details { margin:14px 0; border:1px solid var(--border); padding:14px; border-radius:14px; }
+        summary { color:var(--primary-dark); font-weight:650; cursor:pointer; }
+        details[open] summary { margin-bottom:16px; }
+        .choice { background:#eaf9f4; padding:16px; border-radius:14px; margin:0 0 18px; }
+        .choice button { float:right; }
+        .choice p { font-size:14px; margin-top:8px; }
+        .shift-row input,.time-row .form-group,.pic-field>* { min-width:0; }
+        .auth-container .task-row { border-width:1px; }
+        @media(max-width:540px) {
+          .biz-card { flex-direction:column; gap:6px; text-align:center; }
+          .auth-container .back-row { flex-wrap:wrap; }
+          .shift-row,.pic-field { flex-wrap:wrap; }
+          .shift-row input[type=text] { flex-basis:100%; }
+          .time-row input { padding:8px 4px; min-width:0; }
+        }
     </style>
+    <link rel="stylesheet" href="/whatsapp-connect.css?v=2">
+    <script defer src="/vendor/ops-qr.js"></script>
+    <script src="/whatsapp-connect.js?v=3"></script>
 </head>
 <body class="ops-auth-page">
     <div id="appSplash" aria-hidden="true"><img src="/icon-192.png" alt=""><span>opsAi</span></div>
@@ -269,18 +296,17 @@
         <div id="setupPanel" class="step-panel active">
             <div class="auth-header">
                 <h1>Set up your business</h1>
-                <p>Name it, then pick what WhatsApp should nag this location about: daily reports, shift reminders, photo proofs, weekly checks. You can change every item later as owner.</p>
+                <p>Choose a name and time zone. You can connect apps after setup.</p>
             </div>
             <div class="error-message" id="errorMessage"></div>
             <form id="onboardingForm">
                 <div class="form-group">
                     <label for="storeName">Business name</label>
-                    <input type="text" id="storeName" name="storeName" required maxlength="200" placeholder="e.g. Main Street Gas &amp; Shop" autocomplete="organization">
+                    <input type="text" id="storeName" name="storeName" required maxlength="200" placeholder="Your business name" autocomplete="organization">
                 </div>
-                <div class="form-group">
-                    <label for="ownerPhoneE164">Your WhatsApp number</label>
-                    <input type="tel" id="ownerPhoneE164" name="ownerPhoneE164" required placeholder="+15551234567" autocomplete="tel">
-                    <div class="help-text">Your personal WhatsApp, with + and country code — not the opsAi business number. You can change it later, and add a partner or staff, on Tasks &amp; alerts → Business admin.</div>
+                <div class="form-group" hidden id="verifiedPhone">
+                    <label class="check-row"><input type="checkbox" id="usePhone" checked> Connect my verified WhatsApp number</label>
+                    <input type="hidden" id="ownerPhoneE164">
                 </div>
                 <div class="form-group">
                     <label for="timezone">Timezone</label>
@@ -302,24 +328,38 @@
 
         <div id="profilePanel" class="step-panel">
             <div class="auth-header">
-                <h1>What business is this?</h1>
-                <p>Tap the one that looks like yours. Hours come after.</p>
+                <h1>What do you do?</h1>
+                <p>Choose the closest match. You can adjust the suggested hours and reminders.</p>
             </div>
             <div class="error-message" id="profileError"></div>
             <div id="profileBody"><div class="loading show">Loading…</div></div>
-            <div class="auth-footer"><button type="button" class="link-btn" id="skipSetupBtn">Skip reminders for now — no alerts until you finish this on Tasks &amp; alerts.</button></div>
+            <div class="auth-footer"><button type="button" class="link-btn" id="skipSetupBtn">Skip setup for now</button></div>
         </div>
 
         <div id="tasksPanel" class="step-panel">
             <div class="auth-header">
-                <h1>What should WhatsApp remind the team about?</h1>
+                <h1>Choose your reminders</h1>
                 <p id="tasksIntro">Tick every item you want an alert for. Each one fires at a time on a shift until someone sends proof. You and a manager can change this list later in Admin. People on the floor get the WhatsApp ping and do not edit the list.</p>
             </div>
             <div class="error-message" id="tasksError"></div>
             <div id="tasksBody"></div>
+            <details id="customTask">
+                <summary>Add your own daily reminder</summary>
+                <div class="form-group">
+                    <label for="routineTitle">What should your team do?</label>
+                    <input id="routineTitle" maxlength="120" placeholder="Review open requests">
+                </div>
+                <div class="time-row">
+                    <div class="form-group"><label for="routineTime">Local time</label><input type="time" id="routineTime"></div>
+                    <div class="form-group"><label for="routineProof">Reply with</label>
+                        <select id="routineProof"><option value="text">Text</option><option value="photo">Photo</option><option value="either">Either</option></select>
+                    </div>
+                </div>
+            </details>
+            <label class="check-row" id="extraOptions"><input type="checkbox" id="customize"> Customize tools and agent (optional)</label>
             <div class="back-row">
                 <button type="button" class="btn-secondary" id="tasksBackBtn">Back</button>
-                <button type="button" class="btn-primary" id="tasksSaveBtn" style="margin-top: 10px;">Save and continue</button>
+                <button type="button" class="btn-primary" id="tasksSaveBtn" style="margin-top: 10px;">Save and finish</button>
             </div>
         </div>
 
@@ -328,8 +368,8 @@
                 <h1 id="samplesTitle">How do you send the day’s numbers?</h1>
                 <p id="samplesIntro">Paste a message you already send, or what a photo of the day says. A vendor list or “need 10 of the usual” comes back as a list to confirm.</p>
             </div>
-            <div class="close-scene center" id="samplesScene" data-close-scene></div>
-            <p class="close-caption" style="text-align:center">A photo comes back as a draft. Reply OK before it is saved.</p>
+
+
             <div class="error-message" id="samplesError"></div>
             <div class="form-group" id="vendorBlock">
                 <label>Vendors you order from</label>
@@ -340,11 +380,11 @@
             <div class="form-group" id="sampleCloseBlock">
                 <label for="sampleClose">Typical daily close</label>
                 <textarea id="sampleClose" maxlength="2000" rows="5" placeholder="Rockaway 10/12 cash 106 card 334 gas 1355 Lays 142 deposit 1653"></textarea>
-                <div class="help-text">Attach a real close photo for this business. We list the lines we see; you say what each one is (fuel, store credit, cash, ignore). A new POS does not need a code change — only this map. Add a second page later (cash / tender) from Tasks → Business admin. The photo is not stored.</div>
+                <div class="help-text">Use a sales summary. Review the fields before saving.</div>
                 <input type="file" id="sampleClosePhoto" accept="image/jpeg,image/png,image/webp,image/gif" style="margin-top: 8px;">
                 <img id="sampleClosePreview" alt="" style="display: none; max-width: 220px; margin-top: 8px; border-radius: 8px; border: 1px solid var(--border);">
-                <div id="pictureMapBlock" style="margin-top: 16px;">
-                    <label>What each line on that photo means</label>
+                <details id="pictureMapBlock" style="margin-top: 16px;">
+                    <summary>Review photo fields</summary>
                     <div class="help-text">Check every line after we read the photo. Change anything that is wrong. Presets below are only shortcuts if you already know the layout.</div>
                     <div id="picMapStatus" class="help-text" style="margin: 8px 0; font-weight: 600;"></div>
                     <div id="picPresetChips" style="margin: 8px 0;"></div>
@@ -352,7 +392,7 @@
                     <div id="picFieldList"></div>
                     <button type="button" class="small-btn" id="addPicFieldBtn">+ Add line</button>
                     <textarea id="picMapNote" maxlength="400" rows="2" placeholder="One sentence: cash is the acceptor line, not the Cash row." style="margin-top: 8px;"></textarea>
-                </div>
+                </details>
             </div>
             <div class="form-group" id="sampleInvoiceBlock">
                 <label for="sampleInvoice">Typical invoice (optional)</label>
@@ -374,7 +414,7 @@
             </div>
             <div class="error-message" id="toolsError"></div>
             <div class="tools-grid" id="toolsGrid" role="group" aria-label="Business tools"></div>
-            <div class="help-text" style="margin-bottom: 12px;">Ticking a tool only turns it on here. Connect Gmail or paste a spreadsheet in Admin for this business. WhatsApp stays on for the floor.</div>
+            <div class="help-text" style="margin-bottom: 12px;">Ticking a tool only turns it on here. Connect Gmail or paste a spreadsheet in Admin for this business. WhatsApp is optional and can be linked in Settings.</div>
             <div class="back-row">
                 <button type="button" class="btn-secondary" id="toolsBackBtn">Back</button>
                 <button type="button" class="btn-secondary" id="toolsSkipBtn">Skip for now</button>
@@ -408,9 +448,9 @@
                 <div class="done-face" id="doneFace" aria-hidden="true"></div>
                 <h1 id="doneTitle">Your business is ready</h1>
                 <p class="done-lead" id="doneLead"></p>
-                <div class="close-scene center" id="doneScene" data-close-scene></div>
-                <p class="close-caption" style="text-align:center">Send the day’s numbers. They come back like this. Reply OK to save.</p>
+
                 <div class="done-pills" id="donePills"></div>
+                <div id="doneConnection"></div>
                 <div class="done-actions" id="doneActions"></div>
             </div>
         </div>
@@ -418,19 +458,21 @@
     <script>
         if (window.opsai) {
             window.opsai.me().then(function (d) {
-                if (!d) window.location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
+                if (!d) (window.opsai?.editorStore ? window.parent : window).location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search));
                 else if (d.phoneE164) {
                     const phoneInput = document.getElementById('ownerPhoneE164');
-                    if (phoneInput && !phoneInput.value) phoneInput.value = d.phoneE164;
+                    if (!isAddMode && phoneInput) {
+                        phoneInput.value = d.phoneE164;
+                        document.getElementById('verifiedPhone').hidden = false;
+                    }
                 }
             });
         }
         document.getElementById('logoutBtn').addEventListener('click', function () {
             if (window.opsai && window.opsai.logout) window.opsai.logout();
-            else window.location.href = '/login';
+            else (window.opsai?.editorStore ? window.parent : window).location.href = '/login';
         });
 
-        let opsDisplayNumber = null;
 
         // ?setup=S001: an existing business finishing (or redoing) its setup. No business to create, no redirect to the dashboard.
         const setupStoreParam = new URLSearchParams(window.location.search).get('setup');
@@ -441,7 +483,7 @@
         if (isAddMode) {
             document.querySelector('#setupPanel h1').textContent = 'Add another business';
             document.querySelector('#setupPanel .auth-header p').textContent =
-                'Your WhatsApp number stays the same. Each business keeps its own sales, invoices and deposits.';
+                'Each business keeps its own sales, invoices and deposits.';
             const phoneInput = document.getElementById('ownerPhoneE164');
             phoneInput.required = false;
             phoneInput.closest('.form-group').style.display = 'none';
@@ -453,7 +495,6 @@
             try {
                 const r = await fetch('/api/onboarding/status');
                 const d = await r.json();
-                if (d.opsWhatsAppDisplayNumber) opsDisplayNumber = d.opsWhatsAppDisplayNumber;
                 if (d.success && !d.needsOnboarding && !isAddMode && !isSetupMode && !d.preview) {
                     window.location.replace('/crew');
                 }
@@ -463,7 +504,7 @@
         document.getElementById('joinExisting').addEventListener('click', (e) => {
             e.preventDefault();
             localStorage.setItem('skipOwnerOnboarding', '1');
-            window.location.href = '/crew';
+            window.opsai?.editorStore ? window.frameElement.openWorkspaceLink('/crew') : location.assign('/crew');
         });
 
 
@@ -475,6 +516,7 @@
 
         function showPanel(id) {
             document.querySelectorAll('.step-panel').forEach(function (p) { p.classList.toggle('active', p.id === id); });
+            window.scrollTo(0, 0);
             var scene = document.querySelector('#' + id + ' [data-close-scene]');
             if (scene && window.opsCloseScene) window.opsCloseScene(scene);
             document.querySelector('.auth-container').classList.toggle(
@@ -485,15 +527,6 @@
         }
 
         const TOOL_CATALOG = [
-            {
-                id: 'whatsapp',
-                name: 'WhatsApp',
-                blurb: 'Field closes, invoices, and OK/FIX from the floor.',
-                icon: '/integrations/whatsapp.svg',
-                defaultWanted: true,
-                locked: true,
-                badge: 'Required'
-            },
             {
                 id: 'googleSheets',
                 name: 'Google Sheets',
@@ -535,6 +568,7 @@
             const el = document.getElementById(id);
             el.textContent = message ? message.charAt(0).toUpperCase() + message.slice(1) : '';
             el.classList.toggle('show', Boolean(message));
+            if (message) el.scrollIntoView({ block: 'nearest' });
         }
 
         /* ------------------- store setup: type, hours, shifts, then starter tasks ------------------- */
@@ -543,7 +577,6 @@
         let setupStoreName = '';
         let storeTypes = [];
         /** Category step before picking a concrete storeType (shop → 7-Eleven / gas / c-store). */
-        let selectedFamily = null;
         let setupState = null; // what the form holds
         let suggestions = [];
         const VENDOR_CATEGORIES = [
@@ -581,16 +614,14 @@
             document.getElementById('vendorBlock').style.display = vendors ? '' : 'none';
             document.getElementById('sampleCloseBlock').style.display = samples ? '' : 'none';
             document.getElementById('sampleInvoiceBlock').style.display = samples ? '' : 'none';
-            document.getElementById('samplesTitle').textContent = vendors && samples
-                ? 'How do you send the day’s numbers?'
-                : vendors
-                    ? 'Who do you order from?'
-                    : 'How do you send the day’s numbers?';
-            document.getElementById('samplesIntro').textContent = vendors && samples
-                ? 'Attach this business’s close photo. We list the lines; you say what fuel, store credit, and cash are. Set vendors so an order photo comes back as a list to confirm.'
-                : vendors
-                    ? 'Set the vendors you order from so a photo or typed list comes back as a list to confirm.'
-                    : 'Attach this business’s close photo. We list the lines; you mark fuel, store credit, cash, or ignore.';
+            const type = setupState.storeType;
+            const trade = ['construction','handyman'].includes(type);
+            document.getElementById('samplesTitle').textContent = 'Add examples (optional)';
+            document.getElementById('samplesIntro').textContent = 'Type a sample or attach a photo. Leave out customer details. You can skip this step.';
+            document.getElementById('sampleCloseBlock').style.display = samples && !trade ? '' : 'none';
+            document.getElementById('sampleClose').placeholder = setupState.fuel ? 'Cash 100, card 200, gas 500' : 'Cash 100, card 200';
+            document.getElementById('sampleInvoice').placeholder = trade ? 'Materials invoice 180, due Friday' :
+                type === 'barber' || type === 'appointments' ? 'Salon supplies 65, paid cash' : 'Supplier invoice 125, due Friday';
             if (vendors) renderVendors();
             renderPictureMapEditor();
         }
@@ -650,45 +681,7 @@
             return (t && t.modules) || {};
         }
 
-        function familyMeta() {
-            const FAMILY_ORDER = ['shop', 'desk', 'appointments', 'solo', 'other'];
-            const FALLBACK_LABEL = {
-                shop: 'Gas, c-store & 7-Eleven',
-                desk: 'Office, shipping & real estate',
-                appointments: 'Appointments & services',
-                solo: 'Just you',
-                other: 'Something else',
-            };
-            const FALLBACK_BLURB = {
-                shop: 'Fuel sites and convenience shops.',
-                desk: 'Desk or counter teams.',
-                appointments: 'Booked days — salon, clinic, studio.',
-                solo: 'One person running the day.',
-                other: 'Anything that does not fit above.',
-            };
-            const families = {};
-            storeTypes.forEach(function (t) {
-                const fam = t.family || 'other';
-                (families[fam] = families[fam] || []).push(t);
-            });
-            return FAMILY_ORDER.map(function (fam) {
-                const items = families[fam] || [];
-                if (!items.length) return null;
-                const sample = items[0];
-                return {
-                    id: fam,
-                    label: (sample && sample.familyLabel) || FALLBACK_LABEL[fam] || fam,
-                    blurb: (sample && sample.familyBlurb) || FALLBACK_BLURB[fam] || '',
-                    types: items,
-                };
-            }).filter(Boolean);
-        }
-
         function renderProfile() {
-            if (setupState && setupState.storeType) {
-                const cur = storeTypes.find(function (x) { return x.id === setupState.storeType; });
-                if (cur && cur.family) selectedFamily = cur.family;
-            }
             let html = '';
 
             const BIZ_NAME = {
@@ -702,7 +695,7 @@
                 personal: 'Just you',
                 other: 'Other',
             };
-            const BIZ_ORDER = ['gas_station', 'convenience', 'seven_eleven', 'office', 'shipping', 'real_estate', 'appointments', 'personal', 'other'];
+
             const BIZ_ICON = {
                 gas_station: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#d9f5e4"/><rect x="28" y="22" width="24" height="42" rx="5" fill="#178a45"/><rect x="33" y="27" width="14" height="11" rx="2" fill="#e9fff2"/><rect x="35" y="43" width="10" height="4" rx="1" fill="#fff"/><path d="M52 33h7a4 4 0 0 1 4 4v9a5 5 0 0 1-5 5h-3" fill="none" stroke="#0f5c30" stroke-width="3" stroke-linecap="round"/><rect x="34" y="56" width="12" height="6" rx="1.5" fill="#0f5c30"/></svg>',
                 convenience: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#fff1d6"/><path d="M22 36h44l-4 7H26z" fill="#e39b12"/><rect x="26" y="43" width="36" height="22" rx="3" fill="#fff"/><rect x="30" y="47" width="8" height="7" rx="1.5" fill="#f4c56a"/><rect x="40" y="47" width="8" height="7" rx="1.5" fill="#7dce9a"/><rect x="50" y="47" width="8" height="7" rx="1.5" fill="#f0a3a3"/><rect x="38" y="56" width="12" height="9" rx="1.5" fill="#e39b12"/></svg>',
@@ -714,11 +707,21 @@
                 personal: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#e0f7f4"/><circle cx="44" cy="32" r="10" fill="#0f766e"/><path d="M24 66c2-12 9-18 20-18s18 6 20 18" fill="#14b8a6"/><rect x="54" y="46" width="12" height="18" rx="3" fill="#0f766e"/><rect x="56" y="49" width="8" height="10" rx="1" fill="#ccfbf1"/></svg>',
                 other: '<svg viewBox="0 0 88 88" aria-hidden="true"><rect width="88" height="88" rx="28" fill="#f4f4f5"/><circle cx="32" cy="34" r="10" fill="#178a45"/><circle cx="56" cy="34" r="10" fill="#3b6fd8"/><circle cx="32" cy="56" r="10" fill="#e07a2f"/><circle cx="56" cy="56" r="10" fill="#7c3aed"/></svg>',
             };
-            const ordered = BIZ_ORDER.map(function (id) {
-                return storeTypes.find(function (t) { return t.id === id; });
-            }).filter(Boolean);
-            const shown = ordered.length ? ordered : storeTypes;
-            html += '<div class="biz-grid">' + shown.map(function (t) {
+            const paths = {
+                clinic: 'M9 4h6v5h5v6h-5v5H9v-5H4V9h5z',
+                barber: 'M9 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0M8 9l12 10M8 15 20 5',
+                construction: 'M4 15a8 8 0 0 1 16 0M2 15h20v4H2zM10 11V5h4v6',
+                handyman: 'M15 4a5 5 0 0 0-6 6L3 16a3 3 0 0 0 5 5l6-7a5 5 0 0 0 6-6l-4 3-3-3z',
+                food_service: 'M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 9h2a3 3 0 0 1 0 6h-2M8 3v2m5-2v2',
+            };
+            Object.keys(paths).forEach(function (key) {
+                BIZ_ICON[key] = '<svg aria-hidden="true" viewBox="0 0 32 32"><rect width="32" height="32" rx="10" fill="#d9f5ed"/><path transform="translate(4 4)" stroke="#00765f" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" fill="none" d="' + paths[key] + '"/></svg>';
+            });
+            const selected = setupState && storeTypes.find(x => x.id === setupState.storeType);
+            document.querySelector('#profilePanel h1').textContent = selected ? 'Set your hours' : 'What do you do?';
+            document.querySelector('#profilePanel .auth-header p').textContent = selected
+                ? 'These hours help us time your reminders.' : 'Choose the closest match to see suggested hours and reminders.';
+            if (!selected) html += '<div class="biz-grid">' + storeTypes.map(function (t) {
                 const on = setupState && setupState.storeType === t.id;
                 return '<button type="button" class="biz-card' + (on ? ' is-on' : '') + '" data-type="' + esc(t.id) + '">' +
                     '<span class="biz-mark">' + (BIZ_ICON[t.id] || BIZ_ICON.other) + '</span>' +
@@ -727,18 +730,20 @@
 
             if (setupState) {
                 const st = setupState;
+                html += '<div class="choice"><button type="button" class="link-btn" data-change-family>Change</button><strong>' +
+                    esc(selected?.label || st.storeType) + '</strong><p>' + esc(selected?.blurb || '') + '</p></div>';
                 html += '<div class="form-group"><label class="check-row"><input type="checkbox" id="open24" ' + (st.open24h ? 'checked' : '') + '> Open 24 hours</label>' +
                     '<div class="time-row" id="hoursRow" style="' + (st.open24h ? 'display: none;' : '') + '">' +
                     '<div class="form-group"><label for="opensAt">Opens</label><input type="time" id="opensAt" value="' + esc(st.opensAt || '') + '"></div>' +
                     '<div class="form-group"><label for="closesAt">Closes</label><input type="time" id="closesAt" value="' + esc(st.closesAt || '') + '"></div></div></div>';
-                html += '<div class="form-group"><label>Your shifts</label>' +
+                html += '<details id="shiftOptions"' + (document.getElementById('shiftOptions')?.open ? ' open' : '') + '><summary>Shifts · ' + st.shifts.length + '</summary><div class="form-group">' +
                     st.shifts.map(function (sh, i) {
                         return '<div class="shift-row"><input type="text" maxlength="30" placeholder="Shift name" data-shift="' + i + '" data-field="name" value="' + esc(sh.name) + '">' +
                             '<input type="time" data-shift="' + i + '" data-field="start" value="' + esc(sh.start) + '">' +
                             (st.shifts.length > 1 ? '<button type="button" class="small-btn" data-remove-shift="' + i + '">Remove</button>' : '') + '</div>';
                     }).join('') +
-                    '<div class="help-text">Each shift runs until the next one starts. Morning routines go in the first shift, end-of-day routines in the last. The weekly roster — who works which day — is in Admin → Shift schedule after this.</div>' +
-                    (st.shifts.length < 4 ? '<button type="button" class="small-btn" id="addShift" style="margin-top: 8px;">+ Add a shift</button>' : '') + '</div>';
+                    '<div class="help-text">Shifts start at the times above. Assign people later in Schedule.</div>' +
+                    (st.shifts.length < 4 ? '<button type="button" class="small-btn" id="addShift" style="margin-top: 8px;">+ Add a shift</button>' : '') + '</div></details>';
                 const mods = modulesFor(st.storeType);
                 if (mods.fuelOption) {
                     html += '<div class="form-group"><label class="check-row"><input type="checkbox" id="fuelBox" ' + (st.fuel ? 'checked' : '') + '> This location sells fuel (pumps / spill kit reminders)</label></div>';
@@ -754,13 +759,13 @@
                             { id: 'till', label: 'Cash register / daily close' },
                         ];
                     const have = st.features || [];
-                    html += '<div class="form-group"><label>What does this location have?</label>' +
-                        '<div class="help-text" style="margin-bottom:8px;">Only tick what is here. A salon with product shelves should tick those; a UPS counter usually does not. These add reminders on the next screen.</div>' +
+                    html += '<details><summary>Optional equipment and checks</summary>' +
+                        '<div class="help-text" style="margin-bottom:8px;">Choose any extras you want reminders for.</div>' +
                         extras.map(function (f) {
                             return '<label class="check-row"><input type="checkbox" data-feature="' + esc(f.id) + '"' + (have.indexOf(f.id) >= 0 ? ' checked' : '') + '> ' + esc(f.label) + '</label>';
-                        }).join('') + '</div>';
+                        }).join('') + '</details>';
                 }
-                html += '<button type="button" class="btn-primary" id="profileNext">Next: choose WhatsApp reminders</button>';
+                html += '<button type="button" class="btn-primary" id="profileNext">Review reminders</button>';
             }
             document.getElementById('profileBody').innerHTML = html;
         }
@@ -776,20 +781,7 @@
             const t = e.target;
             const changeFam = t.closest && t.closest('[data-change-family]');
             if (changeFam) {
-                selectedFamily = null;
                 setupState = null;
-                renderProfile();
-                return;
-            }
-            const famBtn = t.closest && t.closest('[data-family]');
-            if (famBtn && famBtn.dataset.family) {
-                selectedFamily = famBtn.dataset.family;
-                setupState = null;
-                const famTypes = storeTypes.filter(function (x) { return x.family === selectedFamily; });
-                // Single-type categories (appointments, solo, other) select immediately.
-                if (famTypes.length === 1) {
-                    setupState = JSON.parse(JSON.stringify(famTypes[0].defaults));
-                }
                 renderProfile();
                 return;
             }
@@ -797,8 +789,8 @@
             if (typeBtn && typeBtn.dataset.type) {
                 const chosen = storeTypes.find(function (x) { return x.id === typeBtn.dataset.type; });
                 if (chosen && (!setupState || setupState.storeType !== chosen.id)) {
-                    selectedFamily = chosen.family || selectedFamily;
                     setupState = JSON.parse(JSON.stringify(chosen.defaults));
+                    window.scrollTo(0, 0);
                     renderProfile();
                 }
             } else if (t.id === 'addShift') {
@@ -831,7 +823,14 @@
             const t = e.target;
             if (!setupState) return;
             if (t.dataset.shift !== undefined) setupState.shifts[Number(t.dataset.shift)][t.dataset.field] = t.value;
-            else if (t.id === 'opensAt') setupState.opensAt = t.value || null;
+            else if (t.id === 'opensAt') {
+                const first = setupState.shifts[0];
+                if (t.value && first.start === setupState.opensAt) {
+                    first.start = t.value;
+                    document.querySelector('[data-shift="0"][data-field="start"]').value = t.value;
+                }
+                setupState.opensAt = t.value || null;
+            }
             else if (t.id === 'closesAt') setupState.closesAt = t.value || null;
         });
 
@@ -860,26 +859,23 @@
         });
 
         const BUCKET_ORDER = ['daily_reports', 'shift_checks', 'photo_proofs', 'weekly_monthly'];
-        const BUCKET_BLURB = {
-            daily_reports: 'Nag the shift to send numbers you already collect — close, deposit, competitor prices, invoices.',
-            shift_checks: 'Time-based checks on each shift: open, clean, restock, pumps. Staff reply OK or send a photo.',
-            photo_proofs: 'Must send a picture (date labels, 7Clean items, a POS screen). Stays open until the photo is right.',
-            weekly_monthly: 'Less often: utility and insurance bills, fire safety, spill kit, pest report, deep clean.',
-        };
-
         function renderTasks() {
             const kind = setupState && setupState.storeType;
-            document.getElementById('tasksIntro').textContent = kind === 'personal'
-                ? 'A few daily nags are ticked. They come on WhatsApp even in a 1:1 chat. Tick more now, or add them later from Business admin.'
-                : kind === 'seven_eleven' || kind === 'convenience' || kind === 'gas_station'
-                ? (kind === 'seven_eleven'
-                    ? '7-Eleven: daily close plus 7Clean photo checks are ticked. Untick what you do not need. Upload an inspection PDF later on Business admin if you want the failed standards added.'
-                    : 'The usual shop pack is ticked — close, open, cleaning, restock. Untick what you do not run. You can add lottery or invoices later from Business admin.')
-                : kind === 'shipping'
-                ? 'UPS / pack-and-ship: who is on the counter, held packages, last drop-off. Cooler or shelves only appear if you ticked them on the last screen.'
-                : kind === 'appointments'
-                ? 'Salon / clinic: today’s book, rooms, and till close. Cooler and shelves only appear if you ticked them.'
-                : 'Only a few reminders are ticked for this kind of business. Cooler, shelves, restroom, and a till only show if you said this location has them.';
+            document.getElementById('tasksIntro').textContent = kind === 'clinic'
+                ? 'Use counts only. Keep patient names, photos and health information out of chat.'
+                : 'Choose routines to track in OpsAI. WhatsApp delivery requires a connected recipient.';
+            const routine = document.getElementById('customTask');
+            if (routine.dataset.kind !== kind) {
+                routine.dataset.kind = kind;
+                routine.open = false;
+                document.getElementById('routineTitle').value = '';
+                document.getElementById('routineTime').value = setupState.opensAt || '09:00';
+                document.getElementById('routineProof').value = 'text';
+                document.getElementById('routineProof').disabled = kind === 'clinic';
+            }
+            const mods = modulesFor(kind);
+            document.getElementById('extraOptions').lastChild.textContent = !isSetupMode && (mods.samples || mods.vendors)
+                ? ' Add examples or customize tools and agent' : ' Customize tools and agent';
             const byBucket = {};
             suggestions.forEach(function (s) {
                 const b = s.bucket || 'shift_checks';
@@ -889,15 +885,15 @@
             document.getElementById('tasksBody').innerHTML = buckets.map(function (b) {
                 const label = (byBucket[b][0] && byBucket[b][0].bucketLabel) || b;
                 return '<div class="group-title">' + esc(label) +
-                    ' <button type="button" class="small-btn" data-tick-bucket="' + esc(b) + '" style="margin-left: 8px; text-transform: none; letter-spacing: 0; font-weight: 600;">Tick all</button></div>' +
-                    '<p class="bucket-blurb">' + esc(BUCKET_BLURB[b] || '') + '</p>' +
+                    ' <button type="button" class="small-btn" data-tick-bucket="' + esc(b) + '" style="margin-left: 8px; text-transform: none; letter-spacing: 0; font-weight: 600;">Select all</button></div>' +
+
                     byBucket[b].map(function (s) {
-                        const proof = s.evidence === 'photo' ? ' · photo required' : (s.evidence === 'text' ? ' · text reply' : '');
+                        const proof = s.evidence === 'photo' ? ' · photo required' : (s.evidence === 'text' ? ' · text reply' : s.evidence === 'either' ? ' · photo or text' : '');
                         return '<label class="task-row"><input type="checkbox" data-preset="' + esc(s.presetId) + '" data-bucket="' + esc(b) + '"' + (s.recommended ? ' checked' : '') + '><span><strong>' +
                             (s.standardId ? esc(s.standardId) + ' ' : '') + esc(s.title) + '</strong>' +
                             '<div class="when">' + esc(s.scheduleText) + (s.shift ? ' · ' + esc(s.shift) : '') + proof + '</div></span></label>';
                     }).join('');
-            }).join('') + '<div class="help-text" style="margin-top: 14px;">Need something that is not on this list? After setup, Business admin → + New task: name it, pick a category, shift, time, and daily / weekly / monthly.</div>' +
+            }).join('') +
                 (setupState && setupState.storeType === 'seven_eleven'
                 ? '<div class="help-text">Have your last 7-Eleven inspection report? Upload it later on Tasks &amp; alerts → Inspection, and it will add a task for everything the inspector found.</div>' : '');
         }
@@ -1016,7 +1012,8 @@
         function finishSetup(added) {
             if (setupStoreId && window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(setupStoreId);
             if (isSetupMode) {
-                window.location.href = '/tasks?storeId=' + encodeURIComponent(setupStoreId);
+                if (window.opsai?.editorStore) window.frameElement.openWorkspaceLink('/tasks?storeId=' + encodeURIComponent(setupStoreId), 'Team & setup');
+                else window.location.href = '/tasks?storeId=' + encodeURIComponent(setupStoreId);
                 return;
             }
             showSuccessPanel(setupStoreId, setupStoreName, added);
@@ -1024,21 +1021,33 @@
 
         async function saveToolsWanted() {
             const tools = {
-                whatsapp: true,
                 googleSheets: !!toolsWanted.googleSheets,
                 gmail: !!toolsWanted.gmail,
             };
             await setupApi('POST', { action: 'set_channels', tools: tools });
         }
 
+        document.getElementById('customize').addEventListener('change', function () {
+            document.getElementById('tasksSaveBtn').textContent = this.checked ? 'Save and continue' : 'Save and finish';
+        });
         document.getElementById('tasksSaveBtn').addEventListener('click', async function (e) {
             const btn = e.currentTarget;
             const ids = Array.prototype.map.call(document.querySelectorAll('#tasksBody input[data-preset]:checked'), function (i) { return i.dataset.preset; });
             showError('tasksError', '');
             btn.disabled = true;
             try {
-                const data = await setupApi('POST', { action: 'setup_apply', setup: setupState, presetIds: ids });
+                const title = document.getElementById('routineTitle').value.trim();
+                const dailyReminder = title ? {
+                    title,
+                    startTime: document.getElementById('routineTime').value,
+                    evidence: document.getElementById('routineProof').value,
+                } : undefined;
+                const data = await setupApi('POST', { action: 'setup_apply', setup: setupState, presetIds: ids, dailyReminder });
                 window._tasksAdded = data.added;
+                if (!document.getElementById('customize').checked) {
+                    finishSetup(data.added);
+                    return;
+                }
                 const mods = setupState ? modulesFor(setupState.storeType) : {};
                 if (!isSetupMode && (mods.vendors || mods.samples)) {
                     showSamplesStep(mods);
@@ -1153,7 +1162,7 @@
                 if (!file) { preview.style.display = 'none'; preview.removeAttribute('src'); return; }
                 preview.src = URL.createObjectURL(file);
                 preview.style.display = 'block';
-                if (inputId === 'sampleClosePhoto') proposeCloseMap(file);
+                if (inputId === 'sampleClosePhoto') { document.getElementById('pictureMapBlock').open = true; proposeCloseMap(file); }
             });
         }
         bindSamplePreview('sampleClosePhoto', 'sampleClosePreview');
@@ -1232,7 +1241,7 @@
         }
 
         function picFieldRow(field) {
-            field = field || { label: '', purpose: 'fuel', note: '' };
+            field = field || { label: '', purpose: 'ignore', note: '' };
             return '<div class="pic-field" data-pic-field>' +
                 '<input type="text" maxlength="80" placeholder="Line on the page" value="' + esc(field.label || '') + '">' +
                 '<select>' + picPurposeOptions(field.purpose || 'fuel') + '</select>' +
@@ -1246,7 +1255,7 @@
             const presets = (window._picPresets && window._picPresets.length) ? window._picPresets : FALLBACK_PIC_PRESETS;
             window._picPresets = presets;
             if (chips) {
-                chips.innerHTML = presets.map(function (p) {
+                chips.innerHTML = presets.filter(p => setupState?.fuel || !/exxon|fuel|gas/i.test(p.title + ' ' + (p.note || ''))).map(function (p) {
                     return '<button type="button" class="small-btn pic-preset" data-pic-preset="' + esc(p.id) + '">' + esc(p.title) + '</button>';
                 }).join('');
             }
@@ -1317,13 +1326,14 @@
                     await setupApi('POST', { action: 'save_vendors', vendors: readVendorsFromForm() });
                 }
                 if (mods.samples) {
-                    const closePhoto = await readSamplePhoto('sampleClosePhoto', 'dailyCloseImage', 'dailyCloseMime');
+                    const includeClose = document.getElementById('sampleCloseBlock').style.display !== 'none';
+                    const closePhoto = includeClose && await readSamplePhoto('sampleClosePhoto', 'dailyCloseImage', 'dailyCloseMime');
                     const invoicePhoto = await readSamplePhoto('sampleInvoicePhoto', 'invoiceImage', 'invoiceMime');
                     if (closePhoto) btn.textContent = 'Reading Store Close photo…';
                     else if (invoicePhoto) btn.textContent = 'Reading invoice photo…';
                     const samples = {
                         action: 'save_samples',
-                        dailyClose: document.getElementById('sampleClose').value,
+                        dailyClose: includeClose ? document.getElementById('sampleClose').value : '',
                         invoice: document.getElementById('sampleInvoice').value,
                     };
                     if (closePhoto) {
@@ -1335,7 +1345,7 @@
                         samples.invoiceMime = invoicePhoto.invoiceMime;
                     }
                     await setupApi('POST', samples);
-                    const picMap = readPictureTemplate();
+                    const picMap = includeClose && readPictureTemplate();
                     if (picMap) {
                         btn.textContent = 'Saving picture map…';
                         await setupApi('POST', { action: 'save_picture_template', template: picMap });
@@ -1353,12 +1363,12 @@
         document.getElementById('toolsBackBtn').addEventListener('click', function () {
             showError('toolsError', '');
             const mods = setupState ? modulesFor(setupState.storeType) : {};
-            if (mods.vendors || mods.samples) showPanel('samplesPanel');
+            if (!isSetupMode && (mods.vendors || mods.samples)) showPanel('samplesPanel');
             else showPanel('tasksPanel');
         });
 
         document.getElementById('skipSetupBtn').addEventListener('click', function () {
-            if (isSetupMode) { window.location.href = '/tasks?storeId=' + encodeURIComponent(setupStoreId); return; }
+            if (isSetupMode) { finishSetup(); return; }
             showSuccessPanel(setupStoreId, setupStoreName);
         });
 
@@ -1378,12 +1388,12 @@
             const chat = '/crew?storeId=' + encodeURIComponent(storeId);
             document.getElementById('doneFace').innerHTML = faceSvg(agentFaceId);
             document.getElementById('doneTitle').textContent = safeName + ' is ready';
-            const example = safeName + ' cash 100 card 200';
-            document.getElementById('doneLead').textContent = who + ' is on this business. Message on WhatsApp and start with the name, like “' + example + '”.';
+            document.getElementById('doneLead').textContent = 'Open your workspace to ask ' + who + ' about today’s priorities. You can connect apps anytime in Settings.';
+            document.getElementById('doneConnection').replaceChildren(whatsappConnection(storeId, safeName));
             const pills = [];
-            if (typeof tasksAdded === 'number' && tasksAdded > 0) pills.push(tasksAdded + ' reminders on');
+            if (typeof tasksAdded === 'number' && tasksAdded > 0) pills.push(tasksAdded + ' routines saved');
             pills.push(who);
-            if (opsDisplayNumber) pills.push(opsDisplayNumber);
+
             document.getElementById('donePills').innerHTML = pills.map(function (p) {
                 return '<span class="done-pill">' + esc(p) + '</span>';
             }).join('');
@@ -1407,7 +1417,7 @@
                 storeName,
                 timezone: document.getElementById('timezone').value,
             };
-            if (!isAddMode) {
+            if (!isAddMode && document.getElementById('usePhone').checked) {
                 body.ownerPhoneE164 = document.getElementById('ownerPhoneE164').value.trim();
             }
 
@@ -1420,7 +1430,6 @@
                     body: JSON.stringify(body),
                 });
                 const data = await response.json();
-                if (data.opsWhatsAppDisplayNumber) opsDisplayNumber = data.opsWhatsAppDisplayNumber;
                 if (response.ok && data.success) {
                     if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(data.storeId);
                     else sessionStorage.setItem('selectStoreId', data.storeId);

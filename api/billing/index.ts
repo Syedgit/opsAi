@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { PrismaClient } from '@prisma/client';
 import { requireAuthUser } from '../../lib/apiAuth';
+import { CUSTOMER_WORK_SENDER } from '../../lib/businessProfile';
 import { readJsonBody } from '../../lib/authCredentials';
 import {
   PLANS,
@@ -130,7 +131,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
     if (storeIds.length > 0) {
       const [actions, taskGroups] = await Promise.all([
         prisma.pendingActions.findMany({
-          where: { storeId: { in: storeIds }, status: 'CONFIRMED', createdAt: { gte: from, lt: to } },
+          where: { storeId: { in: storeIds }, status: 'CONFIRMED', phoneE164: { not: CUSTOMER_WORK_SENDER }, createdAt: { gte: from, lt: to } },
           select: { storeId: true, type: true, payloadJson: true },
           take: 20000,
         }),

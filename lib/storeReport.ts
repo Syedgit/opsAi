@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { storeTypeOf } from './understanding/daySummary';
+import { CUSTOMER_WORK_SENDER } from './businessProfile';
 import { reportFromClosePayload } from './understanding/depositDue';
 import { invoiceFromPayload } from './understanding/invoiceBalance';
 import { fuelFigures } from './understanding/fuelSalesRows';
@@ -370,6 +371,7 @@ export async function loadStoreReport(
     where: {
       storeId,
       status: 'CONFIRMED',
+      phoneE164: { not: CUSTOMER_WORK_SENDER },
       createdAt: { gte: createdFrom, lt: createdTo },
     },
     select: { type: true, createdAt: true, payloadJson: true },

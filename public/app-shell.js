@@ -73,7 +73,7 @@
           localStorage.removeItem('user');
           localStorage.removeItem('skipOwnerOnboarding');
         } catch (e) {}
-        location.href = '/login';
+        (window.opsai.editorStore ? window.parent : window).location.href = '/login';
       });
     },
     /** In-app confirm sheet (replaces window.confirm). Returns Promise<boolean>. */
@@ -105,6 +105,35 @@
 
   var root = document.documentElement;
   var mode = root.getAttribute('data-app-shell') || 'app';
+  // A full editor inside the signed-in workspace shares its navigation and store.
+  var workspaceFrame = window.frameElement;
+  if (workspaceFrame?.id === 'workspaceEditor' && typeof workspaceFrame.openWorkspaceLink === 'function') {
+    root.classList.add('workspaceEditor');
+    mode = 'editor';
+    var editorStyle = document.createElement('link');
+    editorStyle.rel = 'stylesheet';
+    editorStyle.href = '/workspace-editor.css?v=2';
+    document.head.appendChild(editorStyle);
+    window.opsai.editorStore = workspaceFrame.dataset.store;
+    window.opsai.rememberStore = function () {};
+    document.addEventListener('click', function (event) {
+      var link = event.target.closest('a[href]');
+      if (!link || link.hasAttribute('download') || link.getAttribute('href').startsWith('#')) return;
+      var next = new URL(link.href);
+      if (next.origin !== location.origin || !['/crew','/tasks','/dashboard','/billing','/more','/today','/pricing','/onboarding'].includes(next.pathname)) {
+        link.target = '_top';
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      workspaceFrame.openWorkspaceLink(next.href, link.querySelector('strong')?.textContent || link.textContent.trim().replace(/[‹›]/g, '').trim().slice(0, 45));
+    }, true);
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[role="dialog"]:not([hidden]), .modal.active, .modal.show')) {
+        window.parent.document.getElementById('closeTool').focus();
+      }
+    });
+  }
   var standalone =
     window.matchMedia('(display-mode: standalone)').matches ||
     window.matchMedia('(display-mode: fullscreen)').matches ||
@@ -167,7 +196,7 @@
   }
 
   function shouldOfferInstall() {
-    if (standalone || mode !== 'app' || !isPhone()) return false;
+    if (root.hasAttribute('data-defer-install') || standalone || mode !== 'app' || !isPhone()) return false;
     var until = Number(localStorage.getItem(dismissKey()) || 0);
     return Date.now() > until;
   }
@@ -422,7 +451,7 @@
     } else {
       hideSplash();
     }
-    if (shouldOfferInstall()) setTimeout(showInstall, 1200);
+    if (mode !== 'editor' && shouldOfferInstall()) setTimeout(showInstall, 1200);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady);

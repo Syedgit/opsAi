@@ -39,7 +39,7 @@ async function weekStartsOn(prisma: PrismaClient, storeId: string): Promise<numb
 /** Everyone's shifts for the week that contains `date`, from the saved sheet (or empty). */
 async function loadWeek(prisma: PrismaClient, storeId: string, weekStart: string) {
   const rows = await prisma.pendingActions.findMany({
-    where: { storeId, type: 'UNKNOWN', status: 'CONFIRMED' },
+    where: { storeId, type: 'UNKNOWN', status: 'CONFIRMED', payloadJson: { path: ['_kind'], equals: 'work_schedule' } },
     orderBy: { createdAt: 'desc' },
     select: { actionId: true, payloadJson: true },
     take: 80,

@@ -1,3 +1,5 @@
+import { NIGHT_CHECK, shiftRoster } from '../../lib/tasks/sevenShift';
+import { answerLabelMessage, clockOfKey, displayLabelName, isLabelKey, printedOfKey, slotOfKey } from '../../lib/tasks/productLabels';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { z } from 'zod';
@@ -6,7 +8,7 @@ import { downloadWhatsAppMedia } from '../../lib/whatsappMedia';
 import { TaskTemplateInputSchema, describeSchedule } from '../../lib/tasks/schedule';
 import { STORE_FEATURE_LABEL, TASK_BUCKETS, TASK_PRESETS, bucketFor, getPreset, inspectionApplies, presetIsOnStore, presetsForStore } from '../../lib/tasks/presets';
 import { scoreRuns } from '../../lib/tasks/score';
-import { isValidTimeZone, localDateString } from '../../lib/tasks/time';
+import { addDaysLocal, isValidTimeZone, localDateString } from '../../lib/tasks/time';
 import { diagnoseTaskAlertDelivery, runTaskTick, sendTaskAlertTest } from '../../lib/tasks/tick';
 import { predictInspection } from '../../lib/tasks/inspection';
 import { customTemplate, parseInspectorReport, presetTemplate, proposeFromReport, type ParsedReport } from '../../lib/tasks/inspectorReport';
@@ -85,6 +87,8 @@ const MAX_TEMPLATES_PER_STORE = 100;
 const DAY = 24 * 60 * 60 * 1000;
 
 const BodySchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('seven_labels'), text: z.string().trim().min(1).max(1500) }),
+  z.object({ action: z.literal('seven_nightly'), enabled: z.boolean() }),
   z.object({ action: z.literal('create'), template: z.unknown() }),
   z.object({ action: z.literal('update'), id: z.string().min(1), template: z.unknown() }),
   z.object({ action: z.literal('delete'), id: z.string().min(1) }),
@@ -109,7 +113,16 @@ const BodySchema = z.discriminatedUnion('action', [
       schedules: z.boolean(),
     }),
   }),
-  z.object({ action: z.literal('setup_apply'), setup: z.unknown(), presetIds: z.array(z.string().trim().min(1).max(60)).max(60) }),
+  z.object({
+    action: z.literal('setup_apply'),
+    setup: z.unknown(),
+    presetIds: z.array(z.string().trim().min(1).max(60)).max(60),
+    dailyReminder: z.object({
+      title: z.string().trim().min(1).max(120),
+      startTime: z.string(),
+      evidence: z.enum(['text', 'photo', 'either']),
+    }).strict().optional(),
+  }),
   z.object({
     action: z.literal('save_samples'),
     dailyClose: z.string().max(2000).optional(),
@@ -371,6 +384,11 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
           res.status(400).json({ error: 'The inspection score is for 7-Eleven stores.' });
           return;
         }
+        const summary = one(req.query.summary) === '1';
+        if (summary && (!canEdit || !dashboardModules(setup?.storeType ?? null, setup?.fuel, setup?.priorities).inspection)) {
+          res.status(403).json({ error: 'Inspection readiness is unavailable.' });
+          return;
+        }
         const [templates, runs, lastReport] = await Promise.all([
           prisma.taskTemplate.findMany({ where: { storeId }, take: 200 }),
           prisma.taskRun.findMany({ where: { storeId, dueAt: { gte: new Date(now.getTime() - 14 * DAY) } }, orderBy: { dueAt: 'desc' }, take: 5000 }),
@@ -379,7 +397,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         // A task that comes round every few days or monthly may not have run in the last two weeks: take its latest run.
         const seenRuns = new Set(runs.map((r) => r.id));
         const latestRare = await Promise.all(
-          templates.filter((t) => t.active && t.frequency !== 'weekly').map((t) => prisma.taskRun.findFirst({ where: { templateId: t.id, dueAt: { lte: now } }, orderBy: { dueAt: 'desc' } })),
+          templates.filter((t) => t.active && t.frequency !== 'weekly' && (!summary || t.standardId)).map((t) => prisma.taskRun.findFirst({ where: { storeId, templateId: t.id, dueAt: { lte: now } }, orderBy: { dueAt: 'desc' } })),
         );
         for (const r of latestRare) if (r && !seenRuns.has(r.id)) runs.push(r);
         const lastFindings = Array.isArray(lastReport?.findings) ? (lastReport.findings as Array<{ standardId?: string }>) : [];
@@ -389,6 +407,49 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
           criticality: p.template.criticality, points: p.template.points, requires: p.requires,
         }));
         const prediction = predictInspection(catalog, templates, runs, now, new Set(lastFindings.map((f) => f.standardId).filter((id): id is string => Boolean(id))));
+        if (summary) {
+          const { percent, earned, possible, atRisk, pending, notTracked, fails, autoFail } = prediction;
+          const automatic = new Set(autoFail.map(f => f.standardId));
+          const today = localDateString(now, timeZone);
+          const since = addDaysLocal(today, -13);
+          const standards = new Map(templates.filter(t => t.active && t.standardId).map(t => [t.id, t.standardId]));
+          const problemDays = new Map<string, Set<string>>();
+          for (const run of runs) {
+            const standard = standards.get(run.templateId);
+            if (!standard || !run.localDate || run.localDate < since || run.localDate > today ||
+                run.status === 'CANCELLED' || run.dueAt > now) continue;
+            const overdue = run.status === 'OPEN' && now.getTime() - run.dueAt.getTime() > run.lateAfterMinutes * 60000;
+            if (!overdue && run.status !== 'MISSED' && !['fail', 'problem', 'fixed', 'photo_fail'].includes(run.outcome ?? '')) continue;
+            const days = problemDays.get(standard) ?? new Set<string>();
+            days.add(run.localDate);
+            problemDays.set(standard, days);
+          }
+          // Compare the latest actual visit in each reported month, never the live estimate.
+          const visit = lastReport?.inspectedOn;
+          const previous = visit ? await prisma.inspectionReport.findFirst({
+            where: { storeId, inspectedOn: { lt: new Date(Date.UTC(visit.getUTCFullYear(), visit.getUTCMonth(), 1)) } },
+            orderBy: { inspectedOn: 'desc' }, select: { inspectedOn: true, percent: true },
+          }) : null;
+          const recurring = (f: typeof fails[number]) => f.repeat || (problemDays.get(f.standardId)?.size ?? 0) >= 2;
+          const priority = (f: typeof fails[number]) => automatic.has(f.standardId) ? 0 : f.criticality === 'critical' ? 1 : recurring(f) ? 2 : 3;
+          const issues = [...fails].sort((a, b) => priority(a) - priority(b) || Number(recurring(b)) - Number(recurring(a)) || b.points - a.points);
+          res.status(200).json({
+            today, previous: previous && { date: previous.inspectedOn, percent: previous.percent },
+            storeId, percent, earned, possible, atRisk, pending: pending.length, untracked: notTracked.length,
+            failures: fails.length, critical: fails.filter(f => f.criticality === 'critical').length,
+            repeats: fails.filter(recurring).length, automatic: autoFail.length,
+            issues: issues.slice(0, 3).map(f => ({
+              title: f.title, id: f.standardId, points: f.points, reason: f.reason,
+              automatic: automatic.has(f.standardId), critical: f.criticality === 'critical', repeat: recurring(f),
+              days: problemDays.get(f.standardId)?.size ?? 0, lastFinding: f.lastFinding,
+            })),
+            last: lastReport && {
+              date: lastReport.inspectedOn, percent: lastReport.percent,
+              lost: lastReport.possible != null && lastReport.earned != null ? lastReport.possible - lastReport.earned : null,
+            },
+          });
+          return;
+        }
         res.status(200).json({
           success: true, storeName: store.storeName, canEdit, prediction, generatedAt: now,
           timeZone,
@@ -411,6 +472,8 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         prisma.taskRun.findMany({ where: { storeId, dueAt: { gte: new Date(now.getTime() - 7 * DAY) } }, orderBy: { dueAt: 'asc' }, take: 3000 }),
         loadStoreTeam(prisma, storeId),
       ]);
+      const seven = setup?.storeType === 'seven_eleven' && canEdit;
+      const roster = seven ? await shiftRoster(prisma, storeId, timeZone).catch(() => null) : null;
       const todayRuns = recent.filter((r) => r.localDate === today || r.status === 'OPEN');
       const delivery = await diagnoseTaskAlertDelivery(prisma, storeId);
       res.status(200).json({
@@ -422,8 +485,22 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         people,
         delivery,
         today,
+        ...(seven ? {
+          seven: {
+            storeId,
+            nightly: templates.find(t => t.id === 'night-labels-' + storeId && t.active)?.id ?? null,
+            labels: templates.filter(t => t.active && isLabelKey(t.fallback) && t.anchorDate).map(t => ({
+              name: displayLabelName(slotOfKey(t.fallback), printedOfKey(t.fallback)),
+              date: t.anchorDate, time: clockOfKey(t.fallback),
+            })),
+          },
+        } : {}),
         templates: templates.map((t) => ({ ...templateView(t), ...(setup ? shiftMiddleView(setup, t) : null) })),
         runs: todayRuns.map((r) => ({
+          ...(seven ? {
+            assigned: templates.find(t => t.id === r.templateId)?.shift ? roster?.at(r.dueAt).map(m => m.name) ?? [] : null,
+            completedBy: roster?.completedBy(r.completedByPhone) ?? null,
+          } : {}),
           id: r.id, title: r.title, category: r.category, evidence: r.evidence, points: r.points, dueAt: r.dueAt, code: r.code,
           status: r.status, completedAt: r.completedAt, evidenceType: r.evidenceType, evidenceText: r.evidenceText,
           hasPhoto: Boolean(r.evidenceMediaId), lateAfterMinutes: r.lateAfterMinutes,
@@ -468,6 +545,36 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
     }
     const body = parsedBody.data;
     logApp('tasks.action', { storeId, action: body.action, userId: actor.userId });
+
+    if (body.action === 'seven_labels' || body.action === 'seven_nightly') {
+      if (setup?.storeType !== 'seven_eleven') {
+        res.status(403).json({ error: 'Only available for 7-Eleven stores.' });
+        return;
+      }
+      if (body.action === 'seven_labels') {
+        const message = await answerLabelMessage(prisma, storeId, body.text);
+        res.status(200).json({ message: message || 'Include a product and expiry on each line.' });
+        return;
+      }
+      const id = 'night-labels-' + storeId;
+      if (body.enabled) {
+        const current = await prisma.taskTemplate.findFirst({ where: { storeId, id } });
+        if (!current?.active && await prisma.taskTemplate.count({ where: { storeId, active: true } }) >= MAX_TEMPLATES_PER_STORE) {
+          res.status(400).json({ error: 'Reminder limit reached.' });
+          return;
+        }
+        const task = TaskTemplateInputSchema.parse({
+          title: NIGHT_CHECK, shift: 'Night', startTime: '21:00', category: 'food_safety',
+          instructions: 'Check every container against its printed date. Remove expired items, report missing labels and record replacements. Reply with the task number and done after checking all stations.',
+          evidence: 'text', remindEveryMinutes: 30, escalateAfterMinutes: 60, criticality: 'critical', points: 0,
+        });
+        await prisma.taskTemplate.upsert({ where: { id, storeId }, create: { ...task, id, storeId }, update: { active: true } });
+      } else {
+        await prisma.taskTemplate.updateMany({ where: { storeId, id }, data: { active: false } });
+      }
+      res.status(200).json({ success: true });
+      return;
+    }
 
     if (body.action === 'run_now') {
       const result = await runTaskTick(prisma, new Date(), { storeId });
@@ -517,7 +624,26 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       }
       const existing = await prisma.taskTemplate.findMany({ where: { storeId }, select: { title: true } });
       const have = new Set(existing.map((t) => t.title.toLowerCase()));
-      const toAdd = chosen.filter((x) => !have.has(x.template.title.toLowerCase()));
+      const templates = chosen.map(x => x.template);
+      if (body.dailyReminder) {
+        const custom = TaskTemplateInputSchema.safeParse(body.dailyReminder);
+        const hours = parsedSetup.data;
+        if (!custom.success || (!hours.open24h && (custom.data.startTime < hours.opensAt! || custom.data.startTime >= hours.closesAt!))) {
+          res.status(400).json({ error: 'Choose a valid reminder time during business hours.' });
+          return;
+        }
+        if (hours.storeType === 'clinic' && custom.data.evidence !== 'text') {
+          res.status(400).json({ error: 'Use a text-only reminder for clinic setup.' });
+          return;
+        }
+        templates.push(custom.data);
+      }
+      const toAdd = templates.filter(template => {
+        const key = template.title.toLowerCase();
+        if (have.has(key)) return false;
+        have.add(key);
+        return true;
+      });
       if (wouldExceedLimit(existing.length, toAdd.length)) {
         res.status(400).json({ error: `A store can have up to ${MAX_TEMPLATES_PER_STORE} tasks` });
         return;
@@ -532,11 +658,11 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         },
       });
       const today = localDateString(new Date(), timeZone);
-      for (const x of toAdd) await prisma.taskTemplate.create({ data: { ...withAnchor(x.template, today), storeId } });
+      for (const template of toAdd) await prisma.taskTemplate.create({ data: { ...withAnchor(template, today), storeId } });
       res.status(200).json({
         success: true,
         added: toAdd.length,
-        skipped: chosen.length - toAdd.length,
+        skipped: templates.length - toAdd.length,
         agents: {
           ...agentsBoardPayload(nextProfile, parsedSetup.data.storeType),
           selfEnrollBooks: planIncludesBooks || aiChatSelfEnrollAllowed(),

@@ -14,6 +14,7 @@ function makePrisma(memberships: Membership[], phoneTaken = false) {
     userDirectory: { create: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
+    user: { findFirst: jest.fn().mockResolvedValue({ id: 'u1' }) },
     userStore: { findMany: jest.fn().mockResolvedValue(memberships) },
     userDirectory: { findUnique: jest.fn().mockResolvedValue(phoneTaken ? { id: 'x' } : null) },
     $transaction: jest.fn(async (fn: (t: typeof tx) => Promise<void>) => fn(tx)),
@@ -36,9 +37,19 @@ describe('completeOwnerStoreOnboarding', () => {
     expect(tx.userDirectory.create).toHaveBeenCalledTimes(1);
   });
 
-  it('requires a valid phone for the first store', async () => {
+  it('allows app-only setup and never registers an unverified phone', async () => {
+    for (const ownerPhoneE164 of ['', '+12025550142']) {
+      const { prisma, tx } = makePrisma([]);
+      (prisma.user.findFirst as jest.Mock).mockResolvedValue(null);
+      const result = await completeOwnerStoreOnboarding(prisma, { ...base, ownerPhoneE164 });
+      expect(result).toMatchObject({ ok: true, provision: { status: 'skipped' } });
+      expect(tx.userDirectory.create).not.toHaveBeenCalled();
+    }
+  });
+
+  it('rejects malformed numbers when provided', async () => {
     const { prisma } = makePrisma([]);
-    const result = await completeOwnerStoreOnboarding(prisma, { ...base, ownerPhoneE164: '' });
+    const result = await completeOwnerStoreOnboarding(prisma, { ...base, ownerPhoneE164: 'bad' });
     expect(result).toMatchObject({ ok: false, status: 400 });
   });
 

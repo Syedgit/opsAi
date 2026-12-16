@@ -688,7 +688,7 @@ export async function whoWorkedOnDate(
   date: string
 ): Promise<{ hasSchedule: boolean; people: Array<{ name: string; times: string }> }> {
   const rows = await prisma.pendingActions.findMany({
-    where: { storeId, type: ClassificationType.UNKNOWN, status: PendingStatus.CONFIRMED },
+    where: { storeId, type: ClassificationType.UNKNOWN, status: PendingStatus.CONFIRMED, payloadJson: { path: ['_kind'], equals: 'work_schedule' } },
     orderBy: { createdAt: 'desc' },
     take: 80,
   });
@@ -745,7 +745,7 @@ async function loadStaffScheduleFacts(
 
   if (target.kind === 'week') {
     const rows = await prisma.pendingActions.findMany({
-      where: { storeId, type: ClassificationType.UNKNOWN, status: PendingStatus.CONFIRMED },
+      where: { storeId, type: ClassificationType.UNKNOWN, status: PendingStatus.CONFIRMED, payloadJson: { path: ['_kind'], equals: 'work_schedule' } },
       orderBy: { createdAt: 'desc' },
       take: 80,
     });

@@ -4,6 +4,7 @@ import { applyGroupLifecycleEvent } from '../../lib/whatsappGroupLifecycle';
 import { waitUntil } from '@vercel/functions';
 import { readRawBody, verifyRawWhatsAppSignature } from '../../lib/whatsappSignature';
 import { processWhatsAppMessage } from '../../lib/processWhatsAppMessage';
+import { recordConnectionMessage } from '../../lib/whatsappConnect';
 import { whatsappInboundParts } from '../../lib/whatsappInbound';
 import { logApp, logAppError, loggedHandler, maskPhone, serializeError } from '../../lib/requestLog';
 
@@ -87,6 +88,9 @@ async function processWebhookBody(body: any) {
               const inbound = whatsappInboundParts(message);
 
               try {
+                if (message.type === 'text' && await recordConnectionMessage(
+                  prisma, inbound.messageText || '', phoneE164, groupId, phoneNumberId
+                )) continue;
                 await processWhatsAppMessage(prisma, {
                   messageId,
                   phoneE164,

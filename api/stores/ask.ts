@@ -4,12 +4,11 @@ import { z } from 'zod';
 import { requireStoreAccess } from '../../lib/storeAccess';
 import { isBooksChatAllowed, withBooksAlignedToPlan } from '../../lib/aiChatAccess';
 import { planBoardPayload } from '../../lib/billing/plans';
-import { syncAgentsBooksFromAiChat } from '../../lib/agents/crew';
+import { AGENT_DISPLAY, readStoreAgentsConfig, syncAgentsBooksFromAiChat } from '../../lib/agents/crew';
 import { answerAiChatQuestion } from '../../lib/aiChatAsk';
 import { answerChatPhoto, isPhotoSaveReply, photoSaveDecision, webChatPhone } from '../../lib/understanding/chatPhoto';
 import { answerChatClose, looksLikeTypedClose } from '../../lib/understanding/chatClose';
 import { cancelLatestReport, confirmAllWaitingDrafts, confirmLatestReport, correctLatestReport, isBulkOk } from '../../lib/whatsappCommands';
-import { AGENT_DISPLAY, resolveAgentPack } from '../../lib/agents/crew';
 import { parseLastAsk } from '../../lib/agents/lastAsk';
 import { readStoredSetup } from '../../lib/tasks/storeSetup';
 import { logApp, logAppError, loggedHandler, serializeError } from '../../lib/requestLog';
@@ -199,12 +198,14 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
       });
       return;
     }
-    const pack = resolveAgentPack(profileJson, readStoredSetup(store.setupJson)?.storeType ?? null);
+    const { pack, enabled, leadName } = readStoreAgentsConfig(profileJson, readStoredSetup(store.setupJson)?.storeType ?? null);
+    const selected = agentFilter === 'supervisor' || enabled[agentFilter] ? agentFilter : 'supervisor';
     const result = await answerAiChatQuestion(prisma, storeId, store.storeName, question, {
       history,
       // The selected specialist owns the thread, not a separate set of permissions.
       // Keep fallback routing consistent with the main web agent loop.
       agentFilter: 'supervisor',
+      webAgent: { id: selected, pack, leadName },
       booksEnrolled,
       pack,
       channel: 'web',

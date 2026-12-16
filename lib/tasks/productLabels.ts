@@ -485,7 +485,7 @@ function prettyTime(hhmm: string): string {
   return `${hour12}:${pad(minute)}${mer}`;
 }
 
-function prettyWhen(expiresOn: string, expiresAt: string | null, today: string): string {
+function prettyWhen(expiresOn: string, expiresAt: string | null, today?: string): string {
   const time = expiresAt ? prettyTime(expiresAt) : '';
   if (expiresOn === today) return time ? `today ${time}` : 'today';
   const day = prettyDate(expiresOn, today);
@@ -594,7 +594,7 @@ export async function saveProductLabels(
   prisma: PrismaClient,
   storeId: string,
   labels: ParsedLabel[],
-  opts: { today: string; now: Date; timeZone: string; sevenEleven: boolean }
+  opts: { today: string; now: Date; timeZone: string; sevenEleven: boolean; replace?: boolean }
 ): Promise<SaveLabelsResult> {
   const existing = await prisma.taskTemplate.findMany({
     where: { storeId },
@@ -609,6 +609,20 @@ export async function saveProductLabels(
     expiresOn: row.anchorDate as string,
   }));
 
+  if (opts.sevenEleven && labels.length > 1 && labels.some(l => l.name === UNNAMED)) {
+    return { saved, skipped, error: 'Nothing saved. Include the product and container name on every line.' };
+  }
+  if (opts.sevenEleven && !opts.replace) {
+    for (const label of labels) {
+      const name = nameForPlacement(label);
+      const previous = existing.find(row => row.active && isLabelKey(row.fallback) && slotOfKey(row.fallback) === norm(name));
+      if (previous && (previous.anchorDate !== label.expiresOn || clockOfKey(previous.fallback) !== label.expiresAt)) {
+        return { saved, skipped, error: name + ' already has a label for ' + previous.anchorDate +
+          '. Nothing saved. Use a different container name, or send “replace label ' + name + ' expires ' + label.expiresOn +
+          (label.expiresAt ? ' ' + prettyTime(label.expiresAt) : '') + '” after replacing the product.' };
+      }
+    }
+  }
   for (const label of labels) {
     const placed = placeLabel(nameForPlacement(label), label.expiresOn, stored);
     const expiresAt = label.expiresAt ?? null;
@@ -621,10 +635,12 @@ export async function saveProductLabels(
     const row = existing.find((item) => isLabelKey(item.fallback) && slotOfKey(item.fallback) === placed.slot.toLowerCase());
     const standardId = opts.sevenEleven ? label.standardId : null;
     const criticality = standardId ? label.criticality : null;
-    const when = prettyWhen(label.expiresOn, expiresAt, opts.today);
+    const when = prettyWhen(label.expiresOn, expiresAt, opts.sevenEleven ? undefined : opts.today);
     const data = {
       title: labelTitle(shown, when),
-      instructions: labelInstructions(placedLabel, opts.today),
+      instructions: opts.sevenEleven
+        ? 'Check the printed expiry. Remove expired stock. Reply with the task number and a new product date, label photo or “removed”. Never extend the original date.'
+        : labelInstructions(placedLabel, opts.today),
       category: label.category,
       standardId,
       criticality,
@@ -635,9 +651,9 @@ export async function saveProductLabels(
       anchorDate: label.expiresOn,
       evidence: 'either' as const,
       photoCheck: LABEL_PHOTO_CHECK,
-      remindEveryMinutes: 240,
-      escalateAfterMinutes: 240,
-      lateAfterMinutes: 180,
+      remindEveryMinutes: opts.sevenEleven ? 30 : 240,
+      escalateAfterMinutes: opts.sevenEleven ? 60 : 240,
+      lateAfterMinutes: opts.sevenEleven ? 60 : 180,
       active: true,
     };
     const parsed = TaskTemplateInputSchema.safeParse(data);
@@ -682,11 +698,12 @@ export async function renewProductLabel(
   prisma: PrismaClient,
   templateId: string,
   expiresOn: string,
-  opts: { today: string; now: Date; timeZone: string; keepRunId?: string }
+  opts: { today: string; now: Date; timeZone: string; keepRunId?: string; storeId?: string; seven?: boolean }
 ): Promise<{ name: string; expiresOn: string } | null> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresOn) || expiresOn <= opts.today) return null;
-  const row = await prisma.taskTemplate.findUnique({ where: { id: templateId } });
+  const row = await prisma.taskTemplate.findUnique({ where: { id: templateId, ...(opts.storeId ? { storeId: opts.storeId } : {}) } });
   if (!row || !isLabelKey(row.fallback)) return null;
+  if (opts.seven && (!row.active || (row.anchorDate && expiresOn <= row.anchorDate))) return null;
   const slot = titleCase(slotOfKey(row.fallback));
   const printed = titleCase(printedOfKey(row.fallback));
   const grouped = categorizeProduct(`${slot} ${printed}`);
@@ -698,7 +715,7 @@ export async function renewProductLabel(
     where: { id: templateId },
     data: {
       title: labelTitle(name, when),
-      instructions: labelInstructions(label, opts.today),
+      instructions: opts.seven ? row.instructions : labelInstructions(label, opts.today),
       fallback: labelKey(slot, printed),
       anchorDate: expiresOn,
       startTime: plan.startTime,
@@ -713,23 +730,24 @@ export async function renewProductLabel(
 }
 
 export interface OpenLabel {
+  time?: string | null;
   name: string;
   expiresOn: string;
   group: string;
   title: string;
 }
 
-export async function listProductLabels(prisma: PrismaClient, storeId: string, today: string): Promise<OpenLabel[]> {
+export async function listProductLabels(prisma: PrismaClient, storeId: string, today: string, includePast = false): Promise<OpenLabel[]> {
   const rows = await prisma.taskTemplate.findMany({
     where: { storeId, active: true },
     select: { title: true, fallback: true, anchorDate: true, instructions: true },
   });
   const labels: OpenLabel[] = [];
   for (const row of rows) {
-    if (!isLabelKey(row.fallback) || !row.anchorDate || row.anchorDate < today) continue;
+    if (!isLabelKey(row.fallback) || !row.anchorDate || (!includePast && row.anchorDate < today)) continue;
     const name = displayLabelName(slotOfKey(row.fallback), printedOfKey(row.fallback));
     const group = row.instructions?.match(/\(([^)]+)\)/)?.[1] || 'Other';
-    labels.push({ name, expiresOn: row.anchorDate, group, title: row.title });
+    labels.push({ name, expiresOn: row.anchorDate, group, title: row.title, ...(includePast ? { time: clockOfKey(row.fallback) } : {}) });
   }
   return labels.sort((a, b) => a.expiresOn.localeCompare(b.expiresOn) || a.name.localeCompare(b.name));
 }
@@ -762,6 +780,25 @@ function looksLikeProductName(text: string): boolean {
   return true;
 }
 
+export function ambiguousYear(text: string, today: string): boolean {
+  const raw = text.match(DATE_RE)?.[1];
+  if (!raw || /\d{4}|\/\d{1,2}\/\d{2}$/.test(raw)) return false;
+  const date = parseLabelDate(raw, today);
+  return !!date && date > addDaysLocal(today, 90);
+}
+
+export function checkLabelBatch(text: string, today: string, labels: ParsedLabel[]): string | null {
+  const lines = text.split(/\n+|;\s*/).map(line => line.trim()).filter(line => line && !/^labels?:?$/i.test(line));
+  if (lines.some(line => /(?:^|\s)(?:0?[1-9]|1[0-2]):[0-5]\d(?!\s*[ap]\.?m)(?:\s|$)/i.test(line))) {
+    return 'Nothing saved. Include AM or PM with the printed time, for example 9:30 AM.';
+  }
+  if (lines.some(line => ambiguousYear(line, today))) return 'Nothing saved. Include the year on the printed expiry, for example 2027-01-15.';
+  if (lines.length !== labels.length || lines.some(line => hitsIn(line, today).filter(h => h.role !== 'prepared').length > 1)) {
+    return 'Nothing saved. Use one product and date per line, with distinct names such as Creamer 1 and Creamer 2. Check for missing or past dates.';
+  }
+  return null;
+}
+
 export async function answerLabelMessage(
   prisma: PrismaClient,
   storeId: string,
@@ -778,12 +815,23 @@ export async function answerLabelMessage(
   const today = localDateString(now, timeZone);
   const sevenEleven = readStoredSetup(store?.setupJson)?.storeType === 'seven_eleven';
   if (!labeled) return claimUnnamedLabel(prisma, storeId, text, { today, now, timeZone, sevenEleven });
-  const ask = interpretLabelMessage(text, today);
+  const replace = sevenEleven && /^replace label\s+/i.test(text.trim());
+  const input = replace ? text.trim().replace(/^replace label\s+/i, '') : text;
+  const ask = interpretLabelMessage(input, today);
   if (!ask) return null;
   if (ask.kind === 'need_date') return LABEL_DATE_UNREADABLE;
   if (ask.kind === 'past') return `That date has passed (${prettyDate(ask.expiresOn, today)}). Send the new Enjoy by, Use by, or Expire by.`;
-  if (ask.kind === 'list') return describeLabelList(await listProductLabels(prisma, storeId, today), today);
-  const result = await saveProductLabels(prisma, storeId, ask.labels, { today, now, timeZone, sevenEleven });
+  if (ask.kind === 'list') {
+    const labels = await listProductLabels(prisma, storeId, today, sevenEleven);
+    if (sevenEleven && labels.length) return labels.map(l => (l.expiresOn < today ? 'Past date · ' : '') + l.name + ' · ' + l.expiresOn + (l.time ? ' ' + l.time : '')).join('\n');
+    return describeLabelList(labels, today);
+  }
+  if (sevenEleven) {
+    const problem = checkLabelBatch(input, today, ask.labels);
+    if (problem) return problem;
+  }
+  const result = await saveProductLabels(prisma, storeId, ask.labels, { today, now, timeZone, sevenEleven, replace });
+  if (sevenEleven && result.skipped.length) result.error = [result.error, 'Not saved: ' + result.skipped.join(', ')].filter(Boolean).join(' ');
   return describeSavedLabels(result, today);
 }
 

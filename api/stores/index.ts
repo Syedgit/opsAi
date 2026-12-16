@@ -7,7 +7,7 @@ import { getGroupSetupMode, isGroupAutoProvisionEnabled } from '../../lib/whatsa
 import { isMissingTable } from '../../lib/prismaMissing';
 import { logAppError, loggedHandler, serializeError } from '../../lib/requestLog';
 import { readStoredSetup } from '../../lib/tasks/storeSetup';
-import { dashboardModules, tracksProductDates } from '../../lib/businessProfile';
+import { CUSTOMER_WORK_SENDER, customerWorkspace, dashboardModules, tracksProductDates } from '../../lib/businessProfile';
 import { flattenTillExpenses, flattenTillPaidOuts, sourceActionId } from '../../lib/understanding/tillPaidOuts';
 import { utcMonthRange } from '../../lib/billing/plans';
 import { summarizeUsage } from '../../lib/understanding/usage';
@@ -84,6 +84,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
             active: us.store.active,
             role: us.role,
             storeType,
+            customerWorkspace: us.role === 'OWNER' || us.role === 'MANAGER' ? customerWorkspace(storeType) : null,
             productDates: tracksProductDates(storeType) || storesWithDates.has(us.store.storeId),
             gallonRate: gallonRateForStore(us.store.storeName, parseStoredProfile(us.store.profileJson).gallonCommission),
             modules: dashboardModules(storeType, setup?.fuel, setup?.priorities),
@@ -128,7 +129,9 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
           prisma.pendingActions.count({ where: { storeId, type: 'ORDER_REQUEST', status: 'CONFIRMED', createdAt: { gte: todayStart, lte: todayEnd } } }),
           prisma.pendingActions.count({ where: { storeId, type: 'STORE_SALES', status: 'CONFIRMED', createdAt: { gte: monthStart, lte: monthEnd } } }),
           prisma.pendingActions.count({ where: { storeId, type: 'INVOICE_EXPENSE', status: 'CONFIRMED', createdAt: { gte: monthStart, lte: monthEnd } } }),
-          prisma.pendingActions.count({ where: { storeId, status: 'PENDING' } }),
+          prisma.pendingActions.count({
+            where: { storeId, status: 'PENDING', ...(req.query.activeOnly === '1' ? { expiresAt: { gt: today } } : {}) },
+          }),
           prisma.messageLog.findMany({
             where: { storeId, createdAt: { gte: monthWindow.from, lt: monthWindow.to } },
             select: { storeId: true, createdAt: true, extractedData: true },
@@ -138,6 +141,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
             where: {
               storeId,
               status: 'CONFIRMED',
+              phoneE164: { not: CUSTOMER_WORK_SENDER },
               type: { in: ['STORE_SALES', 'INVOICE_EXPENSE', 'ORDER_REQUEST', 'FUEL_SALES', 'PAID_OUT', 'UNKNOWN'] },
               createdAt: { gte: monthStart, lte: monthEnd },
             },
@@ -206,7 +210,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
             : { actionId: lookupId, storeId, type: dbType as 'STORE_SALES' | 'INVOICE_EXPENSE' | 'FUEL_SALES' | 'PAID_OUT' | 'ORDER_REQUEST' },
       });
 
-      if (!item) {
+      if (!item || item.phoneE164 === CUSTOMER_WORK_SENDER) {
         res.status(404).json({ error: 'Item not found' });
         return;
       }

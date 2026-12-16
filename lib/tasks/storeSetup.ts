@@ -18,6 +18,11 @@ export const STORE_TYPES = [
   'shipping',
   'real_estate',
   'appointments',
+  'clinic',
+  'barber',
+  'construction',
+  'handyman',
+  'food_service',
   'personal',
   'other',
 ] as const;
@@ -31,6 +36,11 @@ export const STORE_TYPE_LABEL: Record<StoreType, string> = {
   shipping: 'Shipping / UPS-style',
   real_estate: 'Real estate',
   appointments: 'Salon / clinic / studio',
+  clinic: 'Clinic',
+  barber: 'Barber shop',
+  construction: 'Construction',
+  handyman: 'Handyman',
+  food_service: 'Food & cafés',
   personal: 'Personal / solo',
   other: 'Other business',
 };
@@ -44,6 +54,11 @@ export const STORE_TYPE_FAMILY: Record<StoreType, 'shop' | 'desk' | 'appointment
   shipping: 'desk',
   real_estate: 'desk',
   appointments: 'appointments',
+  clinic: 'appointments',
+  barber: 'appointments',
+  construction: 'other',
+  handyman: 'other',
+  food_service: 'shop',
   personal: 'solo',
   other: 'other',
 };
@@ -76,8 +91,13 @@ export const STORE_TYPE_BLURB: Record<StoreType, string> = {
   shipping: 'Pack-and-ship counter. Held packages, last drop-off.',
   real_estate: 'Agency. Showings, keys, lock-up.',
   appointments: 'Booked clients. Rooms, till close, light restock if you sell product.',
+  clinic: 'Room readiness, supply checks and scheduling counts. Keep patient details out of OpsAI.',
+  barber: 'Keep customer preferences handy, prepare chairs and follow up on rebooking.',
+  construction: 'Save customer details, build estimates and turn accepted quotes into jobs.',
+  handyman: 'Manage customers, quote service calls and track jobs through completion.',
+  food_service: 'Prepare the counter, check stock and record closing totals.',
   personal: 'Solo plan and wrap-up in a 1:1 WhatsApp chat.',
-  other: 'Does not fit above. Start with open/lock-up; tick cooler, shelves, or till if you have them.',
+  other: 'Start with opening and closing tasks. Customers, quotes and jobs are available in Chat.',
 };
 
 export const MAX_SHIFTS = 4;
@@ -102,6 +122,7 @@ export type BusinessPriorities = {
 
 export function defaultPriorities(storeType: StoreType): BusinessPriorities {
   const desk =
+    storeType === 'clinic' ||
     storeType === 'office' ||
     storeType === 'shipping' ||
     storeType === 'real_estate' ||
@@ -238,8 +259,17 @@ export function defaultSetup(storeType: StoreType): StoreSetup {
       priorities: defaultPriorities(storeType),
     };
   }
-  const desk =
-    storeType === 'office' || storeType === 'real_estate' || storeType === 'personal' || storeType === 'other'
+  const hours: Partial<Record<StoreType, [string, string]>> = {
+    clinic: ['08:00', '17:00'],
+    barber: ['09:00', '19:00'],
+    construction: ['07:00', '16:00'],
+    handyman: ['08:00', '17:00'],
+    food_service: ['08:00', '20:00'],
+  };
+  const window = hours[storeType];
+  const desk = window
+    ? { opensAt: window[0], closesAt: window[1], shifts: [{ name: 'Day', start: window[0] }] }
+    : storeType === 'office' || storeType === 'real_estate' || storeType === 'personal' || storeType === 'other'
       ? { opensAt: '09:00', closesAt: '18:00', shifts: [{ name: 'Morning', start: '09:00' }, { name: 'Afternoon', start: '13:00' }] }
       : storeType === 'shipping'
         ? { opensAt: '08:00', closesAt: '19:00', shifts: [{ name: 'Morning', start: '08:00' }, { name: 'Evening', start: '14:00' }] }
@@ -483,6 +513,11 @@ const SHOP_RECOMMENDED = new Set([
  */
 const BILLS_MONTHLY = ['own-utility-bill', 'own-insurance'] as const;
 const MIN_RECOMMENDED: Record<string, Set<string>> = {
+  clinic: new Set(['own-clinic-rooms', 'own-clinic-supplies', 'own-clinic-book']),
+  barber: new Set(['own-barber-chairs', 'own-barber-book', 'own-barber-rebook']),
+  construction: new Set(['own-construction-site', 'own-construction-quotes', 'own-construction-progress']),
+  handyman: new Set(['own-handyman-calls', 'own-handyman-quotes', 'own-handyman-work']),
+  food_service: new Set(['own-food_service-prep', 'own-food_service-stock', 'own-food_service-close']),
   office: new Set(['own-coverage', 'own-meetings', 'own-lock-up', ...BILLS_MONTHLY]),
   shipping: new Set(['own-who-on', 'own-packages', 'own-cutoff', ...BILLS_MONTHLY]),
   real_estate: new Set(['own-showings', 'own-keys', 'own-lock-up', ...BILLS_MONTHLY]),

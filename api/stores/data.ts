@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { PrismaClient } from '@prisma/client';
 import { requireStoreAccess, isMockRequested } from '../../lib/storeAccess';
+import { CUSTOMER_WORK_SENDER } from '../../lib/businessProfile';
 import { logAppError, loggedHandler, serializeError } from '../../lib/requestLog';
 import { loadStoreTeam } from '../../lib/tasks/people';
 import { localDateString } from '../../lib/tasks/time';
@@ -340,6 +341,7 @@ async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
         storeId,
         type: dbType as 'STORE_SALES' | 'INVOICE_EXPENSE' | 'FUEL_SALES' | 'PAID_OUT' | 'ORDER_REQUEST' | 'UNKNOWN',
         status: 'CONFIRMED',
+        ...(dbType === 'UNKNOWN' && { phoneE164: { not: CUSTOMER_WORK_SENDER } }),
       },
       orderBy: { createdAt: 'desc' },
       take: type === 'schedules' ? 300 : 100,

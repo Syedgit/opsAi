@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { PrismaClient, UserRole } from '@prisma/client';
 import { getAuthUser } from '../../lib/apiAuth';
+import { CUSTOMER_WORK_SENDER } from '../../lib/businessProfile';
 import { generateBusinessSummary, BusinessSummary } from '../services/aiSummarization';
 import { startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, format } from 'date-fns';
 import { isGroupAutoProvisionEnabled } from '../../lib/whatsappGroupConfig';
@@ -541,7 +542,7 @@ router.get('/detail', async (req: Request, res: Response) => {
           : { actionId: lookupId, storeId, type: dbType as any },
     });
 
-    if (!item) {
+    if (!item || item.phoneE164 === CUSTOMER_WORK_SENDER) {
       res.status(404).json({ error: 'Item not found' });
       return;
     }

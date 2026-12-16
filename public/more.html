@@ -12,7 +12,7 @@
     <link rel="icon" type="image/png" href="/icon-192.png">
     <link rel="stylesheet" href="/app-shell.css?v=15">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=21"></script>
+    <script src="/app-shell.js?v=23"></script>
     <title>opsAi · More</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -195,7 +195,7 @@
         document.getElementById('app').innerHTML = html;
         document.getElementById('logoutBtn').addEventListener('click', function () {
             if (window.opsai && window.opsai.logout) window.opsai.logout();
-            else location.href = '/login';
+            else (window.opsai?.editorStore ? window.parent : window).location.href = '/login';
         });
         bindDesktopLogin();
     }
@@ -203,12 +203,12 @@
     (async function boot() {
         try {
             const meRes = await fetch('/api/auth/me', { credentials: 'same-origin' });
-            if (meRes.status === 401) { location.href = '/login'; return; }
+            if (meRes.status === 401) { (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; return; }
             const meData = await meRes.json();
             account = meData && meData.user ? meData.user : null;
 
             const res = await fetch('/api/stores', { credentials: 'same-origin' });
-            if (res.status === 401) { location.href = '/login'; return; }
+            if (res.status === 401) { (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; return; }
             const data = await res.json();
             const stores = Array.isArray(data.stores) ? data.stores : [];
             const select = document.getElementById('storeSelect');
@@ -223,6 +223,10 @@
                 o.textContent = s.storeName;
                 select.appendChild(o);
             });
+            if (window.opsai?.editorStore && (!stores.some(s => s.storeId === storeId) || storeId !== window.opsai.editorStore)) {
+                document.body.textContent = 'This business is no longer available. Refresh the workspace.';
+                return;
+            }
             if (!stores.some(function (s) { return s.storeId === storeId; })) storeId = stores[0].storeId;
             select.value = storeId;
             if (window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeId);

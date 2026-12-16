@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { ClassificationType, PendingStatus } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import { WorkScheduleSchema, type WorkSchedule } from './understanding/schema';
+import { CUSTOMER_WORK_SENDER } from './businessProfile';
 import { summarizeSchedule } from './understanding/schedule';
 import { scheduleHoursMessage, scheduleSheetMessage, schedulePayload } from './understanding/plan';
 import { deliverStoreMessage } from './whatsappMessaging';
@@ -62,7 +63,7 @@ export async function publishDashboardSchedule(
   const summary = summarizeSchedule(schedule);
 
   const existing = await prisma.pendingActions.findMany({
-    where: { storeId: input.storeId, type: ClassificationType.UNKNOWN, status: PendingStatus.CONFIRMED },
+    where: { storeId: input.storeId, type: ClassificationType.UNKNOWN, status: PendingStatus.CONFIRMED, phoneE164: { not: CUSTOMER_WORK_SENDER } },
     orderBy: { createdAt: 'desc' },
     take: 80,
   });

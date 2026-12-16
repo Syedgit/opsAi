@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#111111">
+    <meta name="theme-color" content="#ffffff">
     <meta name="color-scheme" content="light">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -23,180 +23,42 @@
     <link rel="stylesheet" href="/app-shell.css?v=4">
     <link rel="stylesheet" href="/app-ui.css?v=2">
     <script src="/app-shell.js?v=3"></script>
-    <title>Sign Up - opsAi</title>
+    <title>Create your account · OpsAI</title>
+    <link rel="stylesheet" href="/login.css?v=3">
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        /* Tokens from /app-ui.css */
-        
-        .auth-container {
-            background: var(--card);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-lg);
-            box-shadow: var(--shadow-card);
-            padding: 36px 32px;
-            width: 100%;
-            max-width: 420px;
-            margin-top: auto;
-            margin-bottom: auto;
-        }
-        
-        .auth-header {
-            text-align: center;
-            margin-bottom: 32px;
-        }
-        
-        .auth-header h1 {
-            font-size: clamp(1.5rem, 4vw, 1.85rem);
-            font-weight: 700;
-            letter-spacing: var(--title-tracking);
-            color: var(--text);
-            margin-bottom: 8px;
-            line-height: 1.2;
-        }
-        
-        .auth-header p {
-            color: var(--text-light);
-            font-size: 16px;
-        }
-        
-        .logo-link {
-            display: block;
-            width: fit-content;
-            margin: 0 auto 24px;
-            line-height: 0;
-            text-decoration: none;
-        }
-        .logo-link img {
-            height: 52px;
-            width: auto;
-            max-width: 280px;
-        }
-        
-        .form-group {
-            margin-bottom: 24px;
-        }
-        
-        .form-group label {
-            display: block;
-            margin-bottom: 6px;
-            color: var(--text-light);
-            font-weight: 500;
-            font-size: 13px;
-        }
-        
-        .form-group input {
-            width: 100%;
-            padding: 12px 14px;
-            border: 1px solid var(--border);
-            border-radius: var(--radius-sm);
-            background: var(--bg-light);
-            font-size: 16px;
-            min-height: 44px;
-            font-family: inherit;
-            color: var(--text);
-            transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
-        }
-        
-        .form-group input:focus {
-            outline: none;
-            border-color: var(--primary);
-            background: #fff;
-            box-shadow: var(--focus-ring);
-        }
-        
-        .btn-primary {
-            width: 100%;
-            background: var(--primary) !important;
-            background-image: none !important;
-            color: #fff;
-            padding: 14px 20px;
-            border: none;
-            border-radius: var(--radius-pill);
-            font-size: 16px;
-            font-weight: 700;
-            cursor: pointer;
-            min-height: 50px;
-        }
-        
-        .btn-primary:hover:not(:disabled) {
-            background: var(--primary-dark) !important;
-        }
-        
-        .btn-primary:disabled {
-            opacity: 0.55;
-            cursor: not-allowed;
-        }
-        
-        .error-message {
-            background: #fee;
-            color: var(--error);
-            padding: 12px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-            font-size: 14px;
-            display: none;
-        }
-        
-        .error-message.show {
-            display: block;
-        }
-        
-        .auth-footer {
-            text-align: center;
-            margin-top: 24px;
-            color: var(--text-light);
-            font-size: 14px;
-        }
-        
-        .auth-footer a {
-            color: var(--primary);
-            text-decoration: none;
-            font-weight: 500;
-        }
-        
-        .auth-footer a:hover {
-            text-decoration: underline;
-        }
-        
-        .loading {
-            display: none;
-            text-align: center;
-            margin-top: 16px;
-        }
-        
-        .loading.show {
-            display: block;
-        }
-        
-        @media (max-width: 480px) {
-            .auth-container { padding: 28px 20px; }
-        }
-        .password-hint {
-            font-size: 12px;
-            color: var(--text-light);
-            margin-top: 4px;
-        }
+        .signup { padding:12px 0; }
+        .signup .logo-link { margin-bottom:20px; }
+        .signup h1 { font-size:clamp(28px,3vw,36px); }
+        .signup .sub { margin:10px 0 22px; font-size:15px; }
+        .signup .form-group { margin-bottom:15px; font-size:14px; }
+        .signup input { padding:11px 14px; }
+        .signup .auth-footer { margin-top:20px; }
+        .password-hint,.signup .auth-footer p { margin-top:6px; font-size:13px; color:#566978; font-weight:400; }
     </style>
 </head>
-<body class="ops-auth-page">
+<body class="login-page">
     <div id="appSplash" aria-hidden="true"><img src="/icon-192.png" alt=""><span>opsAi</span></div>
-    <div class="auth-container">
-        <a href="/" class="logo-link"><img src="/logo.jpg" alt="Operation Intelligence"></a>
-        
+    <aside aria-hidden="true">
+        <p>Your business.<br><span>One workspace.</span></p>
+        <div class="connections">
+            <img src="/integrations/gmail.svg" alt="">
+            <img src="/integrations/whatsapp.svg" alt="">
+            <img src="/integrations/google-sheets.svg" alt="">
+            <img src="/icon.svg" alt="">
+        </div>
+    </aside>
+    <main class="auth-container signup">
+        <a href="/" class="logo-link"><img src="/logo.jpg" alt="opsAi"></a>
         <div class="auth-header">
-            <h1>Create Account</h1>
-            <p id="signupSub">14 days free. No card. Then $25 per business per month.</p>
+            <h1>Create your account</h1>
+            <p class="sub" id="signupSub">Try OpsAI free for 14 days. No card required. Then $25 per business per month.</p>
         </div>
         
         <div class="error-message" id="errorMessage" role="alert"></div>
         
         <form id="signupForm">
             <div class="form-group">
-                <label for="name">Full Name</label>
+                <label for="name">Full name</label>
                 <input type="text" id="name" name="name" required autocomplete="name" placeholder="Your name">
             </div>
             
@@ -207,26 +69,26 @@
             
             <div class="form-group" id="passwordGroup">
                 <label for="password">Password</label>
-                <input type="password" id="password" name="password" required autocomplete="new-password" placeholder="••••••••" minlength="8">
-                <div class="password-hint">Must be at least 8 characters</div>
+                <input type="password" id="password" aria-describedby="passwordHint" name="password" required autocomplete="new-password" placeholder="••••••••" minlength="8">
+                <div class="password-hint" id="passwordHint">Must be at least 8 characters</div>
             </div>
 
             <div class="form-group" id="passwordConfirmGroup">
-                <label for="passwordConfirm">Confirm Password</label>
+                <label for="passwordConfirm">Confirm password</label>
                 <input type="password" id="passwordConfirm" name="passwordConfirm" required autocomplete="new-password" placeholder="••••••••" minlength="8">
             </div>
             
             <button type="submit" class="btn-primary" id="submitBtn">Start free trial</button>
         </form>
         
-        <div class="loading" id="loading">Creating account...</div>
+        <div class="loading" id="loading" role="status">Creating account...</div>
         
         <div class="auth-footer">
             Already have an account? <a href="/login">Sign in</a>
-            <p style="margin-top:12px;font-size:13px;line-height:1.4;">Started with WhatsApp? Sign in with WhatsApp, then add email under <strong>More</strong> — don’t create a second account.</p>
+            <p id="whatsappNote">Already using WhatsApp with OpsAI? <a href="/login">Sign in with WhatsApp</a> and add your email under <strong>More</strong> to avoid a duplicate account.</p>
         </div>
-    </div>
-    
+    </main>
+
     <script>
         const form = document.getElementById('signupForm');
         const errorMessage = document.getElementById('errorMessage');
@@ -236,15 +98,15 @@
         const waToken = params.get('wa');
 
         function showError(text) {
-            errorMessage.style.background = '#fee';
-            errorMessage.style.color = '#e74c3c';
             errorMessage.textContent = text;
             errorMessage.classList.add('show');
+            errorMessage.scrollIntoView({ block: 'nearest' });
         }
 
         if (waToken) {
             document.getElementById('signupSub').textContent =
-                'WhatsApp verified. Add your name — no password needed.';
+                'Enter your name to finish signing up with WhatsApp. No password needed.';
+            document.getElementById('whatsappNote').hidden = true;
             ['emailGroup', 'passwordGroup', 'passwordConfirmGroup'].forEach(function (id) {
                 const el = document.getElementById(id);
                 el.style.display = 'none';

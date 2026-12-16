@@ -22,7 +22,7 @@
     <link rel="apple-touch-startup-image" href="/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)">
     <link rel="stylesheet" href="/app-shell.css?v=15">
     <link rel="stylesheet" href="/app-ui.css?v=4">
-    <script src="/app-shell.js?v=21"></script>
+    <script src="/app-shell.js?v=23"></script>
     <title>OpsAI</title>
     <style>
         * {
@@ -143,6 +143,7 @@
         .own-ask button { border: 0; border-radius: 999px; padding: 0 16px; background: #059669; color: #fff; font-weight: 700; cursor: pointer; }
         .own-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         .own-settings a { display: block; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; text-decoration: none; color: inherit; }
+        .appMark { width:24px; height:24px; vertical-align:middle; margin-right:6px; }
         .own-settings strong { display: block; margin-bottom: 4px; }
         .own-settings span { color: var(--text-light); font-size: 13px; }
         .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
@@ -1272,6 +1273,14 @@
             }
         }
         
+        @media (max-width: 760px) {
+            .data-table.phoneRows thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+            .data-table.phoneRows tbody { display:grid; gap:12px; }
+            .data-table.phoneRows tbody tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:8px; border:1px solid var(--border); border-radius:14px; }
+            .page .data-table.phoneRows tbody td { display:block; padding:7px 9px; white-space:normal; overflow-wrap:anywhere; border:0; font-variant-numeric:tabular-nums; }
+            .page .data-table.phoneRows tbody td:first-child { grid-column:1/-1; font-weight:700; border-bottom:1px solid var(--border); }
+            .data-table.phoneRows td:not(:first-child)::before { display:block; content:attr(data-heading); font-size:12px; color:#52697c; }
+        }
         /* Landscape orientation on mobile */
         @media (max-width: 768px) and (orientation: landscape) {
             .hero {
@@ -1409,6 +1418,7 @@
             <!-- Dashboard Page -->
             <div id="dashboardPage" class="page">
                 <header class="own-head">
+                    <a class="editorInbox" id="editorInbox" hidden>Inbox ›</a>
                     <p class="own-date" id="ownDate">Loading the day…</p>
                     <h1 class="page-title" id="ownGreeting">Overview</h1>
                     <p class="page-subtitle">Recorded numbers for this business. A blank close stays blank. It is not shown as zero.</p>
@@ -1560,9 +1570,9 @@
                     <a href="/tasks?view=setup"><strong>Vendors</strong><span>Suppliers this business orders from.</span></a>
                     <a href="/tasks"><strong>Reminders</strong><span>Recurring checks and when they fire.</span></a>
                     <a id="settingsSchedule" href="/tasks?view=setup"><strong>Shift schedules</strong><span>Who is on, from the schedule already saved.</span></a>
-                    <a href="#" data-page="dashboard"><strong>WhatsApp</strong><span>Direct chat or the business group. The controls stay on Overview.</span></a>
-                    <a href="/tasks?view=setup"><strong>Gmail and Google Sheets</strong><span>Incoming mail and the sheet this business already uses.</span></a>
-                    <a href="/tasks?view=setup&amp;panel=admin-crew"><strong>AI assistant</strong><span>The assistant for this business.</span></a>
+                    <a href="#" data-page="dashboard"><strong><img class="appMark" src="/integrations/whatsapp.svg" alt="">WhatsApp</strong><span>Direct chat or the business group. The controls stay on Overview.</span></a>
+                    <a href="/tasks?view=setup"><strong><img class="appMark" src="/integrations/gmail.svg" alt=""><img class="appMark" src="/integrations/google-sheets.svg" alt="">Gmail and Google Sheets</strong><span>Incoming mail and the sheet this business already uses.</span></a>
+                    <a href="/tasks?view=setup&amp;panel=admin-crew"><strong><img class="appMark" src="/icon.svg" alt="">AI assistant</strong><span>The assistant for this business.</span></a>
                     <a href="/billing"><strong>Subscription and usage</strong><span>Plan, trial, and AI readings. <span>Plan and usage</span></span></a>
                     <a href="/onboarding?add=1"><strong>Another business</strong><span>Add a location you own. Each one keeps its own books.</span></a>
                 </div>
@@ -1575,8 +1585,14 @@
         // Authentication
         // Store from a WhatsApp tap-link.
         const urlParams = new URLSearchParams(window.location.search);
+        const joinRequested = urlParams.get('join') === '1';
         const storeFromUrl = urlParams.get('storeId');
         const startPage = urlParams.get('page');
+        if (window.opsai?.editorStore) {
+            const inbox = document.getElementById('editorInbox');
+            inbox.href = '/dashboard?page=inbox&storeId=' + encodeURIComponent(window.opsai.editorStore);
+            inbox.hidden = false;
+        }
         if (storeFromUrl && window.opsai && window.opsai.rememberStore) window.opsai.rememberStore(storeFromUrl);
         else if (storeFromUrl) sessionStorage.setItem('selectStoreId', storeFromUrl);
         if (storeFromUrl || startPage) {
@@ -1599,7 +1615,7 @@
                 const r = await fetch('/api/auth/me');
                 if (!r.ok) {
                     const back = location.pathname + location.search;
-                    window.location.replace('/login?next=' + encodeURIComponent(back.startsWith('/') ? back : '/dashboard'));
+                    (window.opsai?.editorStore ? window.parent : window).location.replace('/login?next=' + encodeURIComponent(back.startsWith('/') ? back : '/dashboard'));
                     return;
                 }
                 const d = await r.json();
@@ -1910,6 +1926,10 @@
                 if (data.stores.length > 0) {
                     // After adding a store, open on it; otherwise start with the first one.
                     const preferredId = (window.opsai && window.opsai.preferredStore) ? window.opsai.preferredStore() : sessionStorage.getItem('selectStoreId');
+                    if (window.opsai?.editorStore && (preferredId !== window.opsai.editorStore || !data.stores.some(s => s.storeId === preferredId))) {
+                        document.body.textContent = 'This business is no longer available. Refresh the workspace.';
+                        return;
+                    }
                     const initial = data.stores.find(s => s.storeId === preferredId) || data.stores[0];
                     select.value = initial.storeId;
                     currentStoreId = initial.storeId;
@@ -2805,7 +2825,7 @@
 
         function dataToolbarHtml(type, total, shown) {
             return '<div class="data-toolbar">' +
-                '<input type="search" id="dataSearchInput" placeholder="Search ' + esc(type) + ' (vendor, day, invoice #, flags…)" value="' + esc(dataListState.query) + '" autocomplete="off">' +
+                '<input type="search" id="dataSearchInput" aria-label="Search ' + esc(type) + '" placeholder="Search ' + esc(type) + '" value="' + esc(dataListState.query) + '" autocomplete="off">' +
                 '<label><input type="checkbox" id="dataFlaggedOnly"' + (dataListState.flaggedOnly ? ' checked' : '') + '> Flagged only</label>' +
                 '<span class="muted" style="font-size:12px;color:var(--text-light);">' + shown + ' of ' + total + '</span>' +
                 '</div>';
@@ -3029,6 +3049,7 @@
 
             tableHTML += '</tbody></table></div>';
             container.innerHTML = tableHTML;
+            if (['sales', 'invoices', 'expenses'].includes(type)) labelPhoneRows(container.querySelector('.data-table'));
             bindDataToolbar(container);
         }
 
@@ -3104,7 +3125,7 @@
                     }),
                 });
                 const data = await res.json().catch(function () { return {}; });
-                if (res.status === 401) { location.href = '/login'; return; }
+                if (res.status === 401) { (window.opsai?.editorStore ? window.parent : window).location.href = '/login'; return; }
                 if (!res.ok) throw new Error(data.error || ('Server answered ' + res.status));
                 if (status) status.textContent = 'Saved.';
                 showBanner(clearFlags ? 'Flags cleared for that entry.' : 'Entry updated in the business database.');
@@ -3462,8 +3483,18 @@
                         (d.closes ? 'yes' : '—') + '</td></tr>';
                 }).join('') +
                 '</tbody></table></div>';
+            labelPhoneRows(container.querySelector('.table-wrap:last-child .data-table'));
             const ask = document.getElementById('reportAskAi');
             if (ask) ask.addEventListener('click', askReportAi);
+        }
+
+        function labelPhoneRows(table) {
+            if (!table || !table.tHead || !table.tBodies.length) return;
+            const headings = Array.from(table.tHead.rows[0].cells, cell => cell.textContent);
+            table.classList.add('phoneRows');
+            for (const row of table.tBodies[0].rows) {
+                for (const cell of row.cells) cell.dataset.heading = headings[cell.cellIndex];
+            }
         }
 
         async function askReportAi() {
@@ -3495,7 +3526,7 @@
         
         document.getElementById('logoutBtn')?.addEventListener('click', () => {
             if (window.opsai && window.opsai.logout) window.opsai.logout();
-            else window.location.href = '/login';
+            else (window.opsai?.editorStore ? window.parent : window).location.href = '/login';
         });
 
         document.querySelectorAll('.rpt-toolbar [data-range]').forEach(function (btn) {
@@ -3771,7 +3802,7 @@
         }
 
         if (addStoreBtn) addStoreBtn.addEventListener('click', openAddStoreModal);
-        if (new URLSearchParams(location.search).get('join') === '1') openAddStoreModal();
+        if (joinRequested) openAddStoreModal();
         closeModalBtn.addEventListener('click', closeAddStoreModal);
         cancelBtn.addEventListener('click', closeAddStoreModal);
 
@@ -3828,6 +3859,10 @@
                     successMessage.classList.add('active');
                     logActivity('Store added', `Added store ${storeId} as ${esc(role)}`);
                     
+                    if (window.opsai?.editorStore) {
+                        window.parent.location.assign('/crew?storeId=' + encodeURIComponent(storeId));
+                        return;
+                    }
                     // Reload stores list
                     await loadStores();
                     

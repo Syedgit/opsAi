@@ -6,6 +6,7 @@
 
 import type { PrismaClient } from '@prisma/client';
 import { businessDayOfRow, loadStoreReport } from '../storeReport';
+import { CUSTOMER_WORK_SENDER } from '../businessProfile';
 import { reportFromClosePayload } from '../understanding/depositDue';
 import { invoiceFromPayload, paidOf, paymentDueOn, remainingOf } from '../understanding/invoiceBalance';
 import { pickDaySalesRows } from '../understanding/salesPick';
@@ -63,6 +64,7 @@ async function rawRows(prisma: PrismaClient, storeId: string, from: string, to: 
     where: {
       storeId,
       status: 'CONFIRMED',
+      phoneE164: { not: CUSTOMER_WORK_SENDER },
       createdAt: { gte: localToUtc(addDaysLocal(from, -14), 0, timeZone), lt: localToUtc(addDaysLocal(to, 2), 0, timeZone) },
     },
     select: { actionId: true, type: true, createdAt: true, payloadJson: true },
@@ -197,7 +199,7 @@ function orderRows(rows: Awaited<ReturnType<typeof rawRows>>): Row[] {
 
 async function shiftRows(prisma: PrismaClient, storeId: string, from: string, to: string): Promise<Row[]> {
   const rows = await prisma.pendingActions.findMany({
-    where: { storeId, type: 'UNKNOWN', status: 'CONFIRMED' },
+    where: { storeId, type: 'UNKNOWN', status: 'CONFIRMED', payloadJson: { path: ['_kind'], equals: 'work_schedule' } },
     orderBy: { createdAt: 'desc' },
     select: { payloadJson: true },
     take: 200,

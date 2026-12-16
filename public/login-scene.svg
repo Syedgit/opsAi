@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 440" fill="none">
+  <defs>
+    <path id="links" d="M145 72H182Q219 72 219 109V158Q219 197 259 197H300 M75 220H300 M145 368H182Q219 368 219 331V282Q219 243 259 243H300 M455 72H418Q381 72 381 109V158Q381 197 341 197H300 M525 220H300 M455 368H418Q381 368 381 331V282Q381 243 341 243H300"/>
+    <rect id="tile" x="-39" y="-39" width="78" height="78" rx="23" fill="white"/>
+    <path id="star" d="M0-13Q1-1 12 0 1 1 0 13-1 1-12 0-1-1 0-13"/>
+  </defs>
+  <style>
+    .tiles { filter:drop-shadow(0 8px 10px #34357420) }
+    @media(prefers-reduced-motion:no-preference) {
+      .flow { animation:flow 5s linear infinite }
+      .stars { animation:glow 3s ease-in-out infinite alternate }
+      @keyframes flow { to {stroke-dashoffset:-220} }
+      @keyframes glow { to {opacity:.4} }
+    }
+  </style>
+  <circle cx="300" cy="220" r="104" fill="#fff" opacity=".25"/>
+  <circle cx="300" cy="220" r="81" fill="#fff" opacity=".5"/>
+  <use href="#links" stroke="#b9bdeb" stroke-width="2.5"/>
+  <use href="#links" class="flow" stroke="#7278dc" stroke-linecap="round" stroke-width="4" stroke-dasharray="8 102"/>
+  <g class="stars">
+    <use href="#star" x="297" y="59" fill="#9184f0"/>
+    <use href="#star" x="535" y="305" fill="#ed965d"/>
+    <use href="#star" x="54" y="129" fill="#5c97ed"/>
+    <circle cx="325" cy="375" r="5" fill="#9283f0"/>
+    <circle cx="521" cy="118" r="4" fill="#ec9c70"/>
+    <circle cx="67" cy="312" r="4" fill="#9995eb"/>
+  </g>
+  <g class="tiles">
+    <use href="#tile" x="145" y="72"/><use href="#tile" x="75" y="220"/><use href="#tile" x="145" y="368"/>
+    <g transform="translate(455 72) rotate(8)">
+      <use href="#tile"/>
+      <rect x="-22" y="-20" width="44" height="42" rx="8" fill="#ffe8de"/>
+      <path d="M-22-9v-4q0-7 7-7h30q7 0 7 7v4" fill="#fc805d"/>
+      <path d="M-11-24v9M11-24v9" stroke="#b34b42" stroke-width="4" stroke-linecap="round"/>
+      <path d="m-9 5 6 6L10-2" stroke="#db5d41" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(525 220) rotate(-6)">
+      <use href="#tile"/>
+      <path d="M-18-23h36v47l-6-4-6 4-6-4-6 4-6-4-6 4z" fill="#8661e3"/>
+      <path d="M-9-12H9M-9-3H9M-9 8H2" stroke="white" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(455 368) rotate(7)">
+      <use href="#tile"/>
+      <rect x="-22" y="3" width="11" height="18" rx="4" fill="#91cbfa"/>
+      <rect x="-5" y="-8" width="11" height="29" rx="4" fill="#599cf9"/>
+      <rect x="12" y="-21" width="11" height="42" rx="4" fill="#3769db"/>
+    </g>
+  </g>
+</svg>

@@ -1,3 +1,5 @@
+import { agentToolDefs } from '../agents/agentTools';
+import type { AgentChatClient } from '../agents/agentLoop';
 import {
   intentFromKeywords,
   looksLikeAiChatQuestion,
@@ -95,6 +97,26 @@ describe('answerAiChatQuestion guardrails', () => {
       },
     } as any;
   }
+
+  it.each([true, false])('keeps the same plan tools for each specialist (Books %s)', async (booksEnrolled) => {
+    const expected = agentToolDefs({ booksEnrolled, channel: 'web', pack: 'c_store_gas' });
+    for (const id of ['supervisor', 'close', 'finance', 'staff', 'books', 'followup'] as const) {
+      const requests: Parameters<AgentChatClient['chat']['completions']['create']>[0][] = [];
+      const result = await answerAiChatQuestion(prismaStub(), 'S001', 'Rockaway', 'Which tasks need review?', {
+        booksEnrolled, channel: 'web', pack: 'c_store_gas',
+        webAgent: { id, pack: 'c_store_gas', leadName: 'River' },
+        env: { OPENAI_AGENT_MODEL: 'test-model' } as NodeJS.ProcessEnv,
+        agentClient: { chat: { completions: { create: async (request) => {
+          requests.push(request);
+          return { choices: [{ message: { content: 'Which day?' } }] };
+        } } } },
+      });
+      expect(requests).toHaveLength(1);
+      expect(requests[0].tools).toEqual(expected);
+      expect(result.agentId).toBe(id);
+      expect(requests[0].messages[0].content).toContain('display name is "' + result.agent + '"');
+    }
+  });
 
   it('clarifies without loading inventing numbers when entry AI asks to clarify', async () => {
     const prisma = prismaStub();

@@ -50,7 +50,7 @@ const SHOP: DashboardModules = {
 };
 
 /** No cash-register dashboard: office, shipping, realty, personal. */
-const DESK: StoreType[] = ['office', 'shipping', 'real_estate', 'personal'];
+const DESK: StoreType[] = ['office', 'shipping', 'real_estate', 'personal', 'clinic'];
 
 export function isDeskBusiness(storeType: StoreType | null | undefined): boolean {
   return Boolean(storeType && DESK.includes(storeType));
@@ -62,6 +62,16 @@ const PRODUCT_DATE_TYPES: StoreType[] = ['seven_eleven', 'convenience', 'gas_sta
 export function tracksProductDates(storeType: StoreType | null | undefined): boolean {
   if (!storeType) return false;
   return PRODUCT_DATE_TYPES.includes(storeType);
+}
+
+// Reserved for private customer/work records; omit from generic record feeds before pagination.
+export const CUSTOMER_WORK_SENDER = 'web:service';
+
+// Legacy "appointments" can include clinics. Never opt it into customer records.
+export function customerWorkspace(type?: StoreType | null): 'customers' | 'projects' | null {
+  if (type === 'barber') return 'customers';
+  if (type === 'construction' || type === 'handyman' || type === 'other') return 'projects';
+  return null;
 }
 
 /** True when onboarding should ask for HLA-style vendors or a close/invoice sample. */
@@ -92,7 +102,8 @@ function modulesForType(storeType: StoreType | null, fuel: boolean): DashboardMo
   if (storeType === 'shipping') {
     return { ...NO_TILL, orders: true };
   }
-  if (storeType === 'appointments' || storeType === 'other') {
+  if (storeType === 'clinic') return { ...NO_TILL };
+  if (storeType && ['appointments', 'other', 'barber', 'handyman', 'construction', 'food_service'].includes(storeType)) {
     return {
       money: true,
       fuel: false,

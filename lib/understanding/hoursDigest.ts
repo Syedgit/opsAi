@@ -55,7 +55,7 @@ export async function maybeThursdayHoursText(
   if (already) return null;
 
   const rows = await prisma.pendingActions.findMany({
-    where: { storeId: store.storeId, type: ClassificationType.UNKNOWN, status: PendingStatus.CONFIRMED },
+    where: { storeId: store.storeId, type: ClassificationType.UNKNOWN, status: PendingStatus.CONFIRMED, payloadJson: { path: ['_kind'], equals: 'work_schedule' } },
     orderBy: { createdAt: 'desc' },
     take: 80,
   });

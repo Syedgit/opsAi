@@ -17,6 +17,7 @@ import {
   type ExitLeadResult,
 } from './agents/askVerify';
 import { loadToolFacts, type ToolFactsResult } from './agents/tools/loaders';
+import { webAgentName, type WebAgent } from './agents/expertise';
 import { runAgentLoop, type AgentChatClient } from './agents/agentLoop';
 import { describePriorities, getPriorities, interpretPriorityAsk, setPriorities } from './agents/setupTools';
 import { agentToolDefs, createToolExecutor, loadDataCoverage } from './agents/agentTools';
@@ -588,6 +589,8 @@ export async function answerAiChatQuestion(
     summarize?: AiChatSummarizer;
     history?: ChatTurn[];
     agentFilter?: StoreAgentId | 'supervisor' | null;
+    /** The web thread identity is independent of routing and tool entitlements. */
+    webAgent?: WebAgent;
     booksEnrolled?: boolean;
     pack?: import('./agents/packs').VerticalPack | null;
     route?: SupervisorRouter;
@@ -692,6 +695,7 @@ export async function answerAiChatQuestion(
         lastAsk: lastAskIn,
       };
     }
+    const webAgent = channel === 'web' ? options.webAgent : undefined;
     const agent = await runAgentLoop({
       question,
       history,
@@ -699,6 +703,7 @@ export async function answerAiChatQuestion(
       timeZone,
       coverage: booksEnrolled ? await loadDataCoverage(prisma, storeId, timeZone) : undefined,
       channel,
+      webAgent,
       tools: agentToolDefs({ booksEnrolled, pack: options.pack, channel }),
       execute: createToolExecutor(
         prisma,
@@ -714,8 +719,8 @@ export async function answerAiChatQuestion(
     if (agent?.kind === 'answer') {
       return {
         answer: agent.answer,
-        agentId: 'supervisor',
-        agent: AGENT_DISPLAY.supervisor,
+        agentId: webAgent?.id ?? 'supervisor',
+        agent: webAgent ? webAgentName(webAgent) : AGENT_DISPLAY.supervisor,
         toolId: agent.toolsUsed.length ? [...new Set(agent.toolsUsed)].join('+') : 'chat',
         lastAsk: agent.lastAsk ?? lastAskIn,
         context: agent.context,

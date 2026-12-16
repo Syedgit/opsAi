@@ -22,6 +22,10 @@
       "destination": "/api/setup/readiness.ts"
     },
     {
+      "source": "/api/onboarding/whatsapp",
+      "destination": "/api/onboarding/index.ts"
+    },
+    {
       "source": "/api/onboarding/status",
       "destination": "/api/onboarding/index.ts"
     },
@@ -154,6 +158,10 @@
       "destination": "/api/stores/today.ts"
     },
     {
+      "source": "/api/stores/work",
+      "destination": "/api/stores/work.ts"
+    },
+    {
       "source": "/api/stores/tasks",
       "destination": "/api/stores/tasks.ts"
     },
@@ -180,6 +188,24 @@
   ],
   "headers": [
     {
+      "source": "/((?:dashboard|tasks|today|more|billing|pricing|onboarding)(?:[.]html)?/?)",
+      "headers": [
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        }
+      ]
+    },
+    {
+      "source": "/((?!(?:dashboard|tasks|today|more|billing|pricing|onboarding)(?:[.]html)?/?$).*)",
+      "headers": [
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
+      ]
+    },
+    {
       "source": "/(.*\\.html)",
       "headers": [
         {
@@ -202,10 +228,6 @@
         {
           "key": "Referrer-Policy",
           "value": "strict-origin-when-cross-origin"
-        },
-        {
-          "key": "X-Frame-Options",
-          "value": "DENY"
         },
         {
           "key": "Permissions-Policy",
