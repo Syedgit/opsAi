@@ -432,7 +432,7 @@
             '<h2 style="margin:0;">Needs action' + (open.length ? ' · ' + open.length : '') + '</h2>' +
             '<p class="muted" style="margin:6px 0 0;">' +
             (alertsOn
-                ? 'Staff get due/remind messages. Admins get a brief daily summary (daily tasks) and weekly summary (weekly tasks) after 8pm store time. Tap <strong>Send alerts</strong> locally after a due time.'
+                ? 'Staff get short task alerts. Owners and managers listed here get a morning brief and a Sunday evening summary.'
                 : 'WhatsApp alerts are <strong>off</strong> for this business. Due times still track here; nothing is sent until you turn them on.') +
             '</p></div>' +
             (board.canEdit
@@ -963,16 +963,9 @@
         const canOwners = board.canManageOwners;
         if (!board.canEdit && team.whatsapp.length === 0) return '';
         let html = '<div class="card"><div class="row" style="justify-content: space-between; align-items: baseline; margin-bottom: 8px;"><h2 style="margin:0;">WhatsApp team</h2>' + (team.whatsapp.length ? '<span class="count">' + team.whatsapp.length + '</span>' : '') + '</div>';
-        html += '<p class="muted card-help">People here message opsAi on WhatsApp 1:1. One number can only be listed on one business; your other businesses still DM that owner number for task alerts.</p>';
+        html += '<p class="muted card-help">Only WhatsApp numbers listed here receive this business’s task alerts. Each number can be listed at one business.</p>';
         if (team.whatsapp.length === 0) {
-            const d = board.delivery || null;
-            if (d && d.usingLinkedOwnerPhone) {
-                html += '<div class="muted" style="margin-bottom: 8px;">No local numbers — owner alerts go to ' +
-                    esc(d.linkedOwnerPhoneMasked || 'your linked WhatsApp') +
-                    ' (same number as another business you own). Add staff numbers below for the shift.</div>';
-            } else {
-                html += '<div class="muted" style="margin-bottom: 8px;">No WhatsApp numbers yet.</div>';
-            }
+            html += '<div class="muted" style="margin-bottom: 8px;">Add a WhatsApp number below to receive task alerts.</div>';
         } else {
             html += '<table><thead><tr><th>Name</th><th>Number</th><th>Role</th>' + (board.canEdit ? '<th></th>' : '') + '</tr></thead><tbody>';
             team.whatsapp.forEach(function (p) {
@@ -1183,10 +1176,10 @@
             '<div><strong>WhatsApp task alerts</strong>' +
             '<div class="muted" style="margin-top:4px;font-size:13px;">' +
             (openN ? openN + ' open right now. ' : 'No open tasks. ') +
-            'Cron (or Send) pushes due reminders to staff.</div></div>' +
+            'Up to two routine reminders per task. Reply <strong>TASKS</strong> on WhatsApp for the full list.</div></div>' +
             '<div class="row" style="gap:10px;align-items:center;">' +
             '<label style="display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;white-space:nowrap;">' +
-            '<input type="checkbox" data-task-alerts' + (alertsOn ? ' checked' : '') + '> On</label>' +
+            '<input type="checkbox" aria-label="WhatsApp task alerts" data-task-alerts' + (alertsOn ? ' checked' : '') + '> ' + (alertsOn ? 'On' : 'Off') + '</label>' +
             '<button data-run-now class="small"' + (alertsOn ? '' : ' disabled') + '>Send now</button>' +
             '<button type="button" class="small" data-test-wa-alert' + (alertsOn ? '' : ' disabled') + '>Test WhatsApp</button></div></div></div>';
     }

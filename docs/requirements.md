@@ -18,6 +18,10 @@ These are proposed acceptance criteria. Existing code indicates partial support 
 
 Every enabled web agent should let an authorized user open sales, invoices, tasks, expenses, schedules and reports while keeping chat visible. Preserve store module settings, billing entitlements, per-agent history and confirmation behavior. Open Dashboard, team setup, Settings, More and full editors in the same tab with the chat draft intact.
 
+### WhatsApp task briefs
+
+For each business and matching set of recipients, combine new tasks and reminders eligible on the same tick. Show counts, up to two titles with actual task numbers, local times and proof requirements, plus the remaining count. Put critical checks and expiry items first. `TASKS` requests current open work. Send at most two routine follow-ups per occurrence; keep the timed expiry warning and critical manager escalation separate. Owner briefs count completed, open and missed tasks rather than enumerating completed work.
+
 ### Customers and project work
 
 Owners and managers of a construction, handyman or Other business can find a customer, draft an itemized USD estimate, review it before saving, print it and explicitly mark it accepted or declined. Acceptance turns the same record into an active job. Completing a job does not record a payment. Start from a blank estimate, a typed `Quote for Alex: Paint bathroom, materials $250, labor $800` or a recently confirmed quote/job in the Inbox. Require a deliberate customer selection and leave missing amounts blank.

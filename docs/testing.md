@@ -1,5 +1,11 @@
 # Testing strategy
 
+### WhatsApp task briefs
+
+An in-memory replay of six scheduler times across three synthetic businesses showed one combined brief per eligible recipient group, no resend on a repeated sequential tick, two routine follow-ups per occurrence, and no delivery to a store without a local number. A 14-item batch displayed two titles and “+12 more”. Daily summary text was previewed separately. No provider, database writes, live cron or overlapping-worker test. Regression cases added to `recurrence.test.ts` and `adminSummary.test.ts`; Jest not run.
+
+Chrome at 1440 and 390 px with intercepted APIs passed Crew (sample expiry reply and composer), Tasks setup, Agent, People, Reminders switch off/on, sales, invoices, expenses, summary, billing, home and pricing. The signed-in browser was at login; no live S002 verification. Both TypeScript projects and build passed; lint: 93 warnings, no errors.
+
 With Playwright resolvable in Node, Chrome installed and the local app on port 3000, run `node scripts/workspace-smoke.cjs` from the repository root. Set SHOTS to an output directory for synthetic screenshots. This test intercepts all API requests. See [v2 evidence](workspace-v2.md).
 
 Use Node 20.19.0 per .nvmrc or a supported version in package.json. Confirm the expected dependency lock and generated Prisma client before comparing results. Never point tests at live records. Use a temporary checkout without .env and with disposable output paths.

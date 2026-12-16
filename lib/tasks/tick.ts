@@ -1,6 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
 import {
-  managerPhonesForStore,
   sendWelcomeTemplate,
   sendWhatsAppMessage,
   sendWhatsAppTextOrTemplate,
@@ -10,13 +9,13 @@ import { addDaysLocal, formatLocalTime } from './time';
 import { maybeMorningDepositText } from '../understanding/depositDue';
 import { releaseAwaitingCloses } from '../understanding/awaitingText';
 import { maybeThursdayHoursText } from '../understanding/hoursDigest';
-import { alertMessage, reminderMessage, type MessageRun } from './messages';
+import { briefTitle, taskBrief, type MessageRun } from './messages';
 import { dueSoFar } from './schedule';
 import { shiftRoster } from './sevenShift';
 import { clockOfKey, isLabelKey, labelDueToday } from './productLabels';
 import { readStoredSetup, shiftReminderTimes, usesShiftMiddle } from './storeSetup';
 import { localDateString, localToUtc, parseHHMM } from './time';
-import { logApp, logAppError, maskPhone, serializeError } from '../requestLog';
+import { logApp, logAppError, serializeError } from '../requestLog';
 import { taskAlertsEnabled } from '../notify/channels';
 import {
   adminDailySummaryMessageId,
@@ -37,12 +36,12 @@ import {
  *   1. creates a run for each task that has come due,
  *   2. closes runs that were replaced by a newer one (or are over a day old),
  *   3. announces newly due tasks and reminds staff about open ones,
- *   4. sends brief daily / weekly summaries to owners (not per-task escalations).
+ *   4. sends brief daily / weekly summaries and applicable critical escalations.
  * It is safe to call twice in a row: runs are unique per task and due time, and each message is
  * only sent once its own timer has elapsed.
  */
 
-const MAX_REMINDERS = 12;
+const MAX_REMINDERS = 2;
 const HARD_CAP_MS = 24 * 60 * 60 * 1000;
 /** A task that only comes round every few days or once a month gets longer to be finished before it counts as missed. */
 const RARE_TASK_CAP_MS = 72 * 60 * 60 * 1000;
@@ -134,7 +133,7 @@ const toMessageRun = (run: RunRow, instructions?: string | null): MessageRun => 
 export function taskDueFallback(storeName: string, runs: Array<{ title: string; dueAt: Date }>, timeZone: string): TemplateFallback {
   const first = runs[0];
   const more = runs.length - 1;
-  const title = more > 0 ? `${first.title} (+${more} more task${more === 1 ? '' : 's'})` : first.title;
+  const title = briefTitle(first.title) + (more > 0 ? ` (+${more} more task${more === 1 ? '' : 's'})` : '');
   return {
     name: 'task_due',
     params: [storeName, title, formatLocalTime(first.dueAt, timeZone)],
@@ -152,7 +151,7 @@ export async function diagnoseTaskAlertDelivery(
   staffCount: number;
   managerCount: number;
   fallbackManagerCount: number;
-  /** True when this business has no local People row but an owner phone from another of your businesses will get DMs. */
+  /** Legacy response fields. Task recipients must now belong to this business. */
   usingLinkedOwnerPhone: boolean;
   linkedOwnerPhoneMasked: string | null;
   canDeliver: boolean;
@@ -164,53 +163,45 @@ export async function diagnoseTaskAlertDelivery(
   });
   const alertsEnabled = store ? taskAlertsEnabled(store.profileJson) : false;
   const groups = await prisma.storeWhatsAppGroup.count({ where: { storeId, active: true } });
-  const members = await prisma.userDirectory.findMany({
-    where: { storeId, isActive: true },
-    select: { role: true, phoneE164: true },
-  });
-  const staffCount = members.filter((m) => m.role === 'STAFF').length;
-  const managerCount = members.filter((m) => m.role === 'OWNER' || m.role === 'MANAGER').length;
-  const fallback = await managerPhonesForStore(prisma, storeId);
-  const localPhones = new Set(members.map((m) => m.phoneE164));
-  const linkedOnly = fallback.filter((p) => !localPhones.has(p));
-  const usingLinkedOwnerPhone = members.length === 0 && linkedOnly.length > 0;
-  const linkedOwnerPhoneMasked = usingLinkedOwnerPhone ? maskPhone(linkedOnly[0]) ?? null : null;
-  const canDeliver = staffCount > 0 || managerCount > 0 || fallback.length > 0;
+  const { staff, managers } = await taskContacts(prisma, storeId);
+  const staffCount = staff.size;
+  const managerCount = managers.size;
+  const canDeliver = staffCount > 0 || managerCount > 0;
   let hint = '';
   if (!alertsEnabled) {
     hint = 'WhatsApp task alerts are off for this business. Turn them on under Setup → Tasks.';
   } else if (!canDeliver) {
     hint = 'No staff or manager phone on this business. Add them under People, then reminders can go out.';
   } else if (staffCount > 0) {
-    hint = 'Due reminders go to staff. The owner and manager get a morning list of what this store finished.';
-  } else if (usingLinkedOwnerPhone) {
-    hint =
-      `No staff yet. Reminders and the morning list go to your owner WhatsApp (${linkedOwnerPhoneMasked || 'linked number'}). Add staff under People so the shift gets the reminders.`;
+    hint = 'Staff get task reminders. Owners and managers linked here get a morning brief.';
   } else {
-    hint = 'No staff yet, so reminders go to the owner or manager. Add staff under People so the shift gets them. The morning list still goes to the owner and manager.';
+    hint = 'No staff yet. Owners and managers linked here get reminders. Add staff under People to send them to the shift.';
   }
   return {
     alertsEnabled,
     groupCount: groups,
     staffCount,
     managerCount,
-    fallbackManagerCount: fallback.length,
-    usingLinkedOwnerPhone,
-    linkedOwnerPhoneMasked,
+    fallbackManagerCount: managerCount,
+    usingLinkedOwnerPhone: false,
+    linkedOwnerPhoneMasked: null,
     canDeliver,
     hint,
   };
 }
 
-/** Phones we would DM for a store alert (staff first, else owners/managers, else fallback). */
-async function alertDmPhones(prisma: PrismaClient, storeId: string): Promise<string[]> {
-  const members = await prisma.userDirectory.findMany({ where: { storeId, isActive: true } });
-  const staff = members.filter((m) => m.role === 'STAFF');
-  const bosses = members.filter((m) => m.role === 'OWNER' || m.role === 'MANAGER');
-  const targets = staff.length > 0 ? staff : bosses.length > 0 ? bosses : members;
-  const phones = [...new Set(targets.map((m) => m.phoneE164))];
-  if (phones.length > 0) return phones;
-  return managerPhonesForStore(prisma, storeId);
+/** TASKS and numbered proof resolve by directory phone. Never borrow a different store's phone. */
+async function taskContacts(prisma: PrismaClient, storeId: string) {
+  const members = await prisma.userDirectory.findMany({
+    where: { storeId, isActive: true }, select: { role: true, phoneE164: true },
+  });
+  const staff = new Set<string>();
+  const managers = new Set<string>();
+  for (const m of members) {
+    if (m.role === 'STAFF') staff.add(m.phoneE164);
+    if (m.role === 'OWNER' || m.role === 'MANAGER') managers.add(m.phoneE164);
+  }
+  return { staff, managers, targets: staff.size ? staff : managers };
 }
 
 /** One-off WhatsApp ping so owners can verify delivery without waiting for a due task. */
@@ -243,7 +234,7 @@ export async function sendTaskAlertTest(
   let hint = delivery.hint;
   // task_due can be missing on another Meta account; the welcome template still opens the window.
   if (sent === 0) {
-    for (const phone of await alertDmPhones(prisma, storeId)) {
+    for (const phone of (await taskContacts(prisma, storeId)).targets) {
       if (await sendWelcomeTemplate(prisma, phone, { storeId, storeName })) welcomed += 1;
     }
     hint =
@@ -256,7 +247,7 @@ export async function sendTaskAlertTest(
 
 /**
  * Private message to staff. There is no group conversation for reminders.
- * Owners and managers are not copied on each reminder — they get the morning list.
+ * Owners and managers are not copied on each reminder — they get the morning brief.
  * With no staff on file, the owner or manager gets it so the task is not silent.
  */
 export async function deliverToStore(
@@ -265,45 +256,34 @@ export async function deliverToStore(
   text: string,
   template?: TemplateFallback
 ): Promise<number> {
-  const members = await prisma.userDirectory.findMany({ where: { storeId, isActive: true } });
-  const staff = members.filter((member) => member.role === 'STAFF');
-  const bosses = members.filter((member) => member.role === 'OWNER' || member.role === 'MANAGER');
-  const targets = staff.length > 0 ? staff : bosses.length > 0 ? bosses : members;
-  const seen = new Set<string>();
+  const { targets, managers } = await taskContacts(prisma, storeId);
+  return deliverBrief(prisma, storeId, targets, managers, text, template);
+}
+
+async function deliverBrief(
+  prisma: PrismaClient, storeId: string, targets: Set<string>, managers: Set<string>,
+  text: string, template?: TemplateFallback
+): Promise<number> {
   let sent = 0;
-  for (const member of targets) {
-    if (seen.has(member.phoneE164)) continue;
-    seen.add(member.phoneE164);
-    if (await sendWhatsAppTextOrTemplate(prisma, member.phoneE164, text, storeId, template)) sent += 1;
+  for (const phone of targets) {
+    if (await sendWhatsAppTextOrTemplate(prisma, phone, text, storeId, template)) sent += 1;
   }
   if (sent > 0) return sent;
-  const fallback = await managerPhonesForStore(prisma, storeId);
-  for (const phone of fallback) {
-    if (seen.has(phone)) continue;
-    seen.add(phone);
+  for (const phone of managers) {
+    if (targets.has(phone)) continue;
     if (await sendWhatsAppTextOrTemplate(prisma, phone, text, storeId, template)) sent += 1;
   }
   return sent;
 }
 
-/** Owners and managers of the store, by private message (includes owner phone linked from another business you own). */
+/** Only active owners and managers in this business's WhatsApp directory. */
 export async function notifyManagers(prisma: PrismaClient, storeId: string, text: string, fallback?: TemplateFallback): Promise<number> {
   const send = (phone: string) => fallback
     ? sendWhatsAppTextOrTemplate(prisma, phone, text, storeId, fallback)
     : sendWhatsAppMessage(prisma, phone, text, storeId);
-  const members = await prisma.userDirectory.findMany({ where: { storeId, isActive: true } });
-  const seen = new Set<string>();
+  const { managers } = await taskContacts(prisma, storeId);
   let sent = 0;
-  for (const member of members) {
-    if (member.role !== 'OWNER' && member.role !== 'MANAGER') continue;
-    if (seen.has(member.phoneE164)) continue;
-    seen.add(member.phoneE164);
-    if (await send(member.phoneE164)) sent += 1;
-  }
-  if (sent > 0) return sent;
-  for (const phone of await managerPhonesForStore(prisma, storeId)) {
-    if (seen.has(phone)) continue;
-    seen.add(phone);
+  for (const phone of managers) {
     if (await send(phone)) sent += 1;
   }
   return sent;
@@ -419,25 +399,20 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
 
   const roster = seven && alertsOn && live.length
     ? await shiftRoster(prisma, storeId, timeZone).catch(() => null) : null;
-  function batches(rows: RunRow[], handoff = false) {
-    const groups = new Map<string, { phones: string[]; rows: RunRow[] }>();
+  function batches(rows: RunRow[], defaults: Set<string>) {
+    const groups = new Map<string, { phones: Set<string>; rows: RunRow[]; shift: boolean }>();
     for (const run of rows) {
-      const phones = roster && byId.get(run.templateId)?.shift
-        ? roster.at(handoff ? now : run.dueAt).map(person => person.phoneE164).sort() : [];
-      const key = phones.join(',');
-      const batch = groups.get(key) ?? { phones, rows: [] as RunRow[] };
+      // A new task belongs to its scheduled shift; an overdue task follows the handoff.
+      const shift = roster && byId.get(run.templateId)?.shift
+        ? roster.at(run.alertedAt ? now : run.dueAt).map(person => person.phoneE164) : [];
+      const phones = shift.length ? new Set(shift) : defaults;
+      const key = [...phones].sort().join(',');
+      const batch = groups.get(key) ?? { phones, rows: [] as RunRow[], shift: false };
+      if (shift.length) batch.shift = true;
       batch.rows.push(run);
       groups.set(key, batch);
     }
     return groups.values();
-  }
-  async function deliver(phones: string[], text: string, fallback?: TemplateFallback) {
-    if (!phones.length) return deliverToStore(prisma, storeId, text, fallback);
-    let sent = 0;
-    for (const phone of phones) {
-      if (await sendWhatsAppTextOrTemplate(prisma, phone, text, storeId, fallback)) sent++;
-    }
-    return sent || notifyManagers(prisma, storeId, text, fallback);
   }
 
   const dueLabels = seven ? templates.filter(t => isLabelKey(t.fallback) && t.anchorDate && t.anchorDate <= addDaysLocal(today, 1)) : [];
@@ -445,27 +420,13 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
     const message = byId.get(run.templateId)?.instructions;
     if (!seven || run.templateId !== 'night-labels-' + storeId) return message;
     const count = templates.filter(t => isLabelKey(t.fallback)).length;
-    return [message, count + ' saved labels · ' + dueLabels.length + ' due through tomorrow.',
-      ...dueLabels.slice(0, 5).map(t => t.title), 'Send “show labels” for the list.'].join('\n');
+    return `${count} saved labels · ${dueLabels.length} due through tomorrow. Reply “show labels” for details.`;
   }
 
-  // 3a. Announce what just came due, in one message (or quietly mark alerted when muted).
-  const fresh = live.filter((r) => !r.alertedAt);
-  for (const { phones, rows: batch } of batches(fresh)) {
-    const text = alertMessage(store.storeName, batch.map((r) => toMessageRun(r, instructions(r))), timeZone);
-    const ok = alertsOn
-      ? (await deliver(phones, text, taskDueFallback(store.storeName, batch, timeZone))) > 0
-      : true;
-    if (ok) {
-      await prisma.taskRun.updateMany({ where: { id: { in: batch.map((r) => r.id) } }, data: { alertedAt: now } });
-      batch.forEach((r) => (r.alertedAt = now));
-      if (alertsOn) result.alerted += batch.length;
-    }
-  }
-
-  // 3b. Remind about open tasks whose own reminder interval has passed, in one message.
-  const nag = live.filter((r) => {
-    if (!r.alertedAt || fresh.includes(r)) return false;
+  // Combine due and repeat notices only within the same business and recipient group.
+  const dueForBrief = live.filter((r) => {
+    if (!r.alertedAt) return true;
+    // A timed expiry warning can still fire after the two routine reminders.
     if (seven && isLabelKey(r.fallback) && byId.get(r.templateId)?.anchorDate === today) {
       const clock = clockOfKey(r.fallback);
       const minute = clock ? parseHHMM(clock) : null;
@@ -478,14 +439,31 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
     const every = (byId.get(r.templateId)?.remindEveryMinutes ?? DEFAULT_REMIND_MINUTES) * 60000;
     return now.getTime() - (r.lastReminderAt ?? r.alertedAt).getTime() >= every;
   });
-  for (const { phones, rows: batch } of batches(nag, true)) {
-    const text = reminderMessage(store.storeName, batch.map((r) => toMessageRun(r)), timeZone, now);
-    const ok = alertsOn ? (await deliver(phones, text, phones.length ? taskDueFallback(store.storeName, batch, timeZone) : undefined)) > 0 : true;
-    if (ok) {
-      for (const r of batch) {
-        await prisma.taskRun.update({ where: { id: r.id }, data: { lastReminderAt: now, reminderCount: r.reminderCount + 1 } });
-      }
-      if (alertsOn) result.reminded += batch.length;
+  const contacts = alertsOn && dueForBrief.length ? await taskContacts(prisma, storeId) : null;
+  for (const { phones, rows, shift } of batches(dueForBrief, contacts?.targets ?? new Set<string>())) {
+    const fresh = rows.filter(r => !r.alertedAt);
+    const reminders = rows.filter(r => r.alertedAt);
+    if (contacts) {
+      const { text, ordered } = taskBrief(store.storeName, rows.map(r => ({
+        ...toMessageRun(r, instructions(r)), reminder: !!r.alertedAt, urgent: isLabelKey(r.fallback),
+      })), timeZone);
+      const fallback = fresh.length || shift ? taskDueFallback(store.storeName, ordered, timeZone) : undefined;
+      if (!(await deliverBrief(prisma, storeId, phones, contacts.managers, text, fallback))) continue;
+    }
+    if (fresh.length) {
+      await prisma.taskRun.updateMany({
+        where: { storeId, status: 'OPEN', id: { in: fresh.map(r => r.id) }, alertedAt: null },
+        data: { alertedAt: now },
+      });
+      fresh.forEach(r => (r.alertedAt = now));
+      if (alertsOn) result.alerted += fresh.length;
+    }
+    for (const r of reminders) {
+      const updated = await prisma.taskRun.updateMany({
+        where: { storeId, id: r.id, status: 'OPEN', reminderCount: r.reminderCount },
+        data: { lastReminderAt: now, reminderCount: r.reminderCount + 1 },
+      });
+      if (alertsOn) result.reminded += updated.count;
     }
   }
 
@@ -495,18 +473,24 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
     return now.getTime() - r.dueAt.getTime() >= minutes * 60000;
   });
   if (seven && alertsOn) {
+    const claimed: RunRow[] = [];
     for (const run of stale.filter(r => r.criticality === 'critical' || isLabelKey(r.fallback))) {
       // Claim before sending so overlapping cron calls cannot both notify managers.
       const where = { id: run.id, storeId, status: 'OPEN', escalatedAt: null };
       const claim = await prisma.taskRun.updateMany({ where, data: { escalatedAt: now } });
       stale.splice(stale.indexOf(run), 1);
-      if (!claim.count) continue;
-      const names = byId.get(run.templateId)?.shift && roster?.at(run.dueAt).map(m => m.name).join(', ');
-      const text = [store.storeName, 'Overdue #'+run.code+' · '+run.title, names && 'Scheduled: '+names,
-        'Please check with the shift and resolve this task.'].filter(Boolean).join('\n');
-      const sent = await notifyManagers(prisma, storeId, text, taskDueFallback(store.storeName, [run], timeZone)).catch(() => 0);
-      if (sent) result.escalated++;
-      else await prisma.taskRun.updateMany({ where: { ...where, escalatedAt: now }, data: { escalatedAt: null } });
+      if (claim.count) claimed.push(run);
+    }
+    if (claimed.length) {
+      const { text, ordered } = taskBrief(store.storeName, claimed.map(r => ({
+        ...toMessageRun(r), urgent: true,
+        assigned: byId.get(r.templateId)?.shift ? roster?.at(r.dueAt).map(m => m.name).join(', ') : undefined,
+      })), timeZone, true);
+      const sent = await notifyManagers(prisma, storeId, text, taskDueFallback(store.storeName, ordered, timeZone)).catch(() => 0);
+      if (sent) result.escalated += claimed.length;
+      else await prisma.taskRun.updateMany({
+        where: { storeId, id: { in: claimed.map(r => r.id) }, escalatedAt: now }, data: { escalatedAt: null },
+      });
     }
   }
   if (stale.length > 0) {

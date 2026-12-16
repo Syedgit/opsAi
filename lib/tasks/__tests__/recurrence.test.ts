@@ -2,7 +2,7 @@ import { describeSchedule, dueMinutesOfDay, occursOn, TaskTemplateInputSchema, t
 import { daysBetween, monthPosition } from '../time';
 import { defaultSetup } from '../storeSetup';
 import { sendWhatsAppMessage, sendWhatsAppTextOrTemplate } from '../../whatsappMessaging';
-import { runTaskTick } from '../tick';
+import { deliverToStore, notifyManagers, runTaskTick } from '../tick';
 import { getPreset, TASK_PRESETS } from '../presets';
 
 const base = { startTime: '10:00', endTime: null, repeatEveryMinutes: null, daysOfWeek: [0, 1, 2, 3, 4, 5, 6] };
@@ -198,7 +198,7 @@ function fakePrisma(templates: Row[]) {
 }
 
 jest.mock('../../whatsappMessaging', () => ({
-  managerPhonesForStore: async () => [],
+  managerPhonesForStore: async () => ['unrelated-location'],
   sendWhatsAppTextOrTemplate: jest.fn(async () => true),
   postToStoreGroups: async () => 1,
   sendWhatsAppMessage: jest.fn(async () => true),
@@ -213,6 +213,48 @@ const template = (extra: Row): Row => ({
 });
 
 const at = (iso: string) => new Date(iso);
+
+describe('short WhatsApp task briefs', () => {
+  beforeEach(() => { jest.clearAllMocks(); });
+
+  it('combines due and overdue items, keeps real codes, and stops after two reminders', async () => {
+    const db = fakePrisma([
+      template({ title: 'Restock' }),
+      template({ id: 't2', title: 'Check dates', criticality: 'critical', evidence: 'photo' }),
+      template({ id: 't3', title: 'Lock up', startTime: '10:15' }),
+    ]);
+    Object.assign(db.userDirectory, { findMany: async () => [{ phoneE164: 'worker', role: 'STAFF' }] });
+    const tick = (minute: string) => runTaskTick(db as never, at(`2026-12-15T15:${minute}:00Z`));
+    await tick('00');
+    expect(await tick('15')).toMatchObject({ alerted: 1, reminded: 2 });
+    const calls = jest.mocked(sendWhatsAppTextOrTemplate).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[1][2]).toContain('1 due now · 2 still open');
+    expect(calls[1][2]).toContain('2. ❗Check dates');
+    expect(calls[1][2]).toContain('3. Lock up');
+    expect(calls[1][2]).toContain('+1 more');
+    expect(calls[1][2]).not.toMatch(/Restock|min ago/);
+    expect(calls[1][4]?.params[1]).toBe('Check dates (+2 more tasks)');
+    expect(await tick('15')).toMatchObject({ alerted: 0, reminded: 0 });
+    expect((await tick('30')).reminded).toBe(3);
+    expect((await tick('45')).reminded).toBe(1);
+    expect((await runTaskTick(db as never, at('2026-12-15T16:00:00Z'))).reminded).toBe(0);
+    expect(calls).toHaveLength(4);
+  });
+
+  it('does not borrow another business’s manager phone for reminders or briefs', async () => {
+    const db = fakePrisma([]);
+    const directory = [{ storeId: 'S002', role: 'OWNER', phoneE164: 'other', isActive: true }];
+    Object.assign(db.userDirectory, { findMany: async ({ where }: { where: { storeId: string; isActive: boolean } }) =>
+      directory.filter(m => m.storeId === where.storeId && m.isActive === where.isActive) });
+    expect(await deliverToStore(db as never, 'S001', 'Due')).toBe(0);
+    expect(await notifyManagers(db as never, 'S001', 'Brief')).toBe(0);
+    expect(sendWhatsAppTextOrTemplate).not.toHaveBeenCalled();
+    expect(sendWhatsAppMessage).not.toHaveBeenCalled();
+    expect(await notifyManagers(db as never, 'S002', 'Brief')).toBe(1);
+    expect(sendWhatsAppMessage).toHaveBeenCalledWith(db, 'other', 'Brief', 'S002');
+  });
+});
 
 describe('the scheduler with the new recurrence', () => {
   it('creates a run only on the days an every-3-days task comes round', async () => {

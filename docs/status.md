@@ -1,5 +1,7 @@
 # OpsAI project status · 2026-12-15
 
+Short WhatsApp task briefs are implemented locally, not deployed by this change. Each business now needs its own active WhatsApp contacts under People. See [test evidence](testing.md#whatsapp-task-briefs).
+
 [Chat workspace v2](workspace-v2.md) is implemented locally following owner approval. The [original baseline](baseline.md) records pre-existing failures. No deployment. The next safety priority remains a synthetic two-store confirmation test.
 
 Customer tools are implemented locally in Crew. Construction, handyman and Other businesses get customers, quotes and jobs; barber shops get customers only. [Test evidence](testing.md#customer-workspace) covers synthetic role, location and workflow checks. Live database persistence and signed-in S002 verification remain outstanding.

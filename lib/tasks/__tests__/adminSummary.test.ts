@@ -22,7 +22,7 @@ describe('admin task summaries', () => {
     expect(shouldSendWeeklyAdminSummary('2026-11-16', 20 * 60)).toBe(false); // Monday
   });
 
-  it('names every task that was finished and counts what is still open', () => {
+  it('summarizes outcomes and names exceptions instead of listing completed tasks', () => {
     const text = formatAdminTaskSummary({
       storeName: 'Rockaway',
       cadence: 'daily',
@@ -33,10 +33,25 @@ describe('admin task summaries', () => {
         { title: 'Sanitizer', status: 'MISSED', localDate: '2026-11-17', templateId: 't3' },
       ],
     });
-    expect(text).toContain('Rockaway · finished 2026-11-17');
-    expect(text).toContain('• Milk labels');
-    expect(text).toContain('1 still open · 1 missed');
-    expect(text).not.toContain('Lock up');
+    expect(text).toContain('*Rockaway*');
+    expect(text).toContain('Daily brief · 2026-11-17');
+    expect(text).toContain('*1 done* · 1 open · 1 missed');
+    expect(text).not.toContain('Milk labels');
+    expect(text).toContain('Open: Lock up');
+    expect(text).toContain('Missed: Sanitizer');
+  });
+
+  it('keeps a busy weekly summary short and ignores cancellations', () => {
+    const text = formatAdminTaskSummary({
+      storeName: 'Example', cadence: 'weekly', label: 'week of 2026-12-13',
+      runs: Array.from({ length: 51 }, (_, i) => ({
+        title: 'Long\n'.repeat(80), status: i === 50 ? 'CANCELLED' : i < 30 ? 'DONE' : 'OPEN',
+        localDate: '2026-12-15', templateId: String(i),
+      })),
+    });
+    expect(text).toContain('*30 done* · 20 open · 0 missed');
+    expect(text?.length).toBeLessThan(200);
+    expect(text?.split('\n')).toHaveLength(5);
   });
 
   it('returns null when there is nothing to report', () => {

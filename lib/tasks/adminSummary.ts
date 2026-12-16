@@ -4,6 +4,7 @@
  */
 
 import { sundayOf } from '../understanding/hoursDigest';
+import { briefTitle } from './messages';
 import { localDateString, localMinutesOfDay, weekdayOf } from './time';
 
 /** Morning list for the manager: 8:00am store time, covering the day that just finished. */
@@ -11,8 +12,6 @@ export const ADMIN_SUMMARY_MORNING_MINUTES = 8 * 60;
 /** Weekly rollup still waits until Sunday evening. */
 export const ADMIN_SUMMARY_AFTER_MINUTES = 20 * 60;
 const SUNDAY = 0;
-const MAX_TITLES = 5;
-const MAX_DONE = 24;
 
 export type SummaryCadence = 'daily' | 'weekly';
 
@@ -52,75 +51,26 @@ export function shouldSendWeeklyAdminSummary(today: string, nowMinutes: number):
   return weekdayOf(today) === SUNDAY && nowMinutes >= ADMIN_SUMMARY_AFTER_MINUTES;
 }
 
-function tally(runs: SummaryRun[]): {
-  done: number;
-  open: number;
-  missed: number;
-  doneTitles: string[];
-  doneMore: number;
-  openTitles: string[];
-  missedTitles: string[];
-} {
-  let done = 0;
-  let open = 0;
-  let missed = 0;
-  const doneTitles: string[] = [];
-  const openTitles: string[] = [];
-  const missedTitles: string[] = [];
-  for (const r of runs) {
-    if (r.status === 'DONE') {
-      done += 1;
-      if (doneTitles.length < MAX_DONE) doneTitles.push(r.title);
-    } else if (r.status === 'OPEN') {
-      open += 1;
-      if (openTitles.length < MAX_TITLES) openTitles.push(r.title);
-    } else if (r.status === 'MISSED') {
-      missed += 1;
-      if (missedTitles.length < MAX_TITLES) missedTitles.push(r.title);
-    }
-  }
-  return { done, open, missed, doneTitles, doneMore: Math.max(0, done - doneTitles.length), openTitles, missedTitles };
-}
-
-function shortList(label: string, titles: string[]): string | null {
-  if (!titles.length) return null;
-  return `${label}: ${titles.join(', ')}`;
-}
-
-/** Morning (or weekly) note for the owner and manager: every task that was finished at this store. */
+/** Summarize outcomes instead of repeating the completed checklist. */
 export function formatAdminTaskSummary(input: {
   storeName: string;
   cadence: SummaryCadence;
   label: string;
   runs: SummaryRun[];
 }): string | null {
-  if (runsEmpty(input.runs)) return null;
-  const { open, missed, doneTitles, doneMore, openTitles, missedTitles } = tally(input.runs);
+  const done = input.runs.filter(r => r.status === 'DONE').length;
+  const open = input.runs.filter(r => r.status === 'OPEN');
+  const missed = input.runs.filter(r => r.status === 'MISSED');
+  if (!done && !open.length && !missed.length) return null;
   const lines = [
-    `${input.storeName} · finished ${input.label}`,
+    `📋 *${input.storeName}*`,
+    `${input.cadence === 'daily' ? 'Daily' : 'Weekly'} brief · ${input.label}`,
+    `*${done} done* · ${open.length} open · ${missed.length} missed`,
   ];
-  if (doneTitles.length === 0) lines.push('Nothing was finished.');
-  else {
-    for (const title of doneTitles) lines.push(`• ${title}`);
-    if (doneMore > 0) lines.push(`and ${doneMore} more`);
-  }
-  const rest: string[] = [];
-  if (open > 0) rest.push(`${open} still open`);
-  if (missed > 0) rest.push(`${missed} missed`);
-  if (rest.length > 0) lines.push(rest.join(' · '));
-  if (input.cadence === 'weekly' && openTitles.length > 0) {
-    const openLine = shortList('Open', openTitles);
-    if (openLine) lines.push(openLine);
-  }
-  if (input.cadence === 'weekly' && missedTitles.length > 0) {
-    const missedLine = shortList('Missed', missedTitles);
-    if (missedLine) lines.push(missedLine);
-  }
+  if (open.length) lines.push(`Open: ${briefTitle(open[0].title)}`);
+  if (missed.length) lines.push(`Missed: ${briefTitle(missed[0].title)}`);
+  if (open.length) lines.push('Reply *TASKS* for current open tasks.');
   return lines.join('\n');
-}
-
-function runsEmpty(runs: SummaryRun[]): boolean {
-  return runs.every((r) => r.status === 'CANCELLED') || runs.length === 0;
 }
 
 export function filterRunsForCadence(

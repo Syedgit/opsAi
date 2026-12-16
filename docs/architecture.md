@@ -27,6 +27,10 @@ The service uses confirmed `UNKNOWN` actions with a reserved sender, not financi
 - api/stores/index.ts serves store selection and dashboard information. data.ts reads confirmed records and handles schedule operations. summary.ts and today.ts supply aggregates and daily priorities. entry.ts handles record changes. tasks.ts covers recurring work. ask.ts handles chat. See [AI flow](agents.md).
 - api/webhook/ handles WhatsApp, Slack and Stripe. api/connectors/gmail.ts connects mail. api/cron/ contains tasks, digest and Gmail workers. lib/notify/, lib/gmail/, lib/billing/ and lib/googleSheets*.ts implement integrations. api/admin/usage.ts and api/setup/readiness.ts support operations.
 
+### Scheduled WhatsApp briefs
+
+`lib/tasks/tick.ts` groups eligible runs within a store by resolved recipients, preserving due-shift and handoff routing. `messages.ts` renders a two-item preview and `adminSummary.ts` renders counts. The existing Meta `task_due` template still takes three parameters outside the messaging window. A successful brief advances every included run, including those represented by the remaining count. Muted stores advance without sending. The existing tick delivery helpers now use active local directory contacts only, including for deposit nudges and hours digests. Gmail delivery is separate.
+
 ## Storage contract
 
 [Prisma schema](../prisma/schema.prisma) defines 13 models. User and StoreConfig join through UserStore with a unique user/store pair and a role. UserDirectory maps phone identities. StoreWhatsAppGroup and WhatsAppGroupProvision track routing and provisioning. GmailConnection is unique by store. VendorContacts holds store vendor details.

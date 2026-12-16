@@ -1,5 +1,9 @@
 # Technical decisions
 
+## 2026-12-15 · Keep WhatsApp task replies within one business
+
+`TASKS` and task-number evidence use the active business linked to the sender's WhatsApp number. Never infer the destination from another location's owner account. If a location has no active WhatsApp contacts, keep tracking tasks there without routing reminders to another location. Use the existing notification switch and reminder counters. No cron frequency, schema or Meta template registration change.
+
 ## 2026-12-15 · Keep estimates apart from sales
 
 Use the existing confirmed operational record store without a schema change. Reserve `web:service` for customer and work records and exclude it from shared feeds, usage estimates, generic edits and reports. A source document can create one estimate per location. For manual creation, actor and request ID distinguish a retry from a new estimate. Keep the quote ID through acceptance and completion; preserve actor/time events and prior terms on price or date changes. A job date is not a calendar booking, and an estimate is not evidence of revenue.

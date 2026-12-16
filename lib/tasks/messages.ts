@@ -59,26 +59,60 @@ function line(run: MessageRun, timeZone: string): string {
   return run.instructions ? `${base}\n   ${run.instructions}` : base;
 }
 
-const HOW_TO = 'Answer with the task number and your proof, for example send a photo with the caption 1, or type "1 done". I will keep reminding until it is done.';
+/** Keep one task on one line, even when a pasted title includes line breaks. */
+export function briefTitle(value: string, limit = 48): string {
+  const chars = Array.from(value.replace(/\s+/g, ' ').trim());
+  return chars.length > limit ? chars.slice(0, limit - 1).join('').trimEnd() + '…' : chars.join('');
+}
+
+type BriefRun = MessageRun & { reminder?: boolean; urgent?: boolean; assigned?: string };
+
+function briefLine(run: BriefRun, timeZone: string, escalation: boolean): string {
+  const name = label({ ...run, title: briefTitle(run.title) });
+  const time = formatLocalTime(run.dueAt, timeZone);
+  if (escalation) return `${name} · ${time}${run.assigned ? ` · ${briefTitle(run.assigned, 32)}` : ''}`;
+  const action = hasLimit(run) ? proof(run.evidence, run)
+    : run.evidence === 'photo' ? 'Photo'
+    : run.evidence === 'text' ? 'Text'
+    : run.evidence === 'none' ? `Reply “${run.code} done”` : 'Photo or text';
+  return `${name} · ${time} · ${action}`;
+}
+
+/** Count only this delivery batch, not every open task at the business. */
+export function taskBrief(storeName: string, runs: BriefRun[], timeZone: string, escalation = false) {
+  const priority = (r: BriefRun) => r.criticality === 'critical' || r.urgent;
+  const ordered = [...runs].sort((a, b) =>
+    Number(!!priority(b)) - Number(!!priority(a)) ||
+    Number(!!a.reminder) - Number(!!b.reminder) ||
+    a.dueAt.getTime() - b.dueAt.getTime() || a.code - b.code
+  );
+  const due = runs.filter(r => !r.reminder).length;
+  const counts = [due && `${due} due now`, runs.length > due && `${runs.length - due} still open`];
+  const preview = ordered.slice(0, 2);
+  const more = ordered.length - preview.length;
+  const urgentMore = ordered.slice(preview.length).filter(priority).length;
+  const lines = [
+    `${escalation ? '🚨' : due ? '⏰' : '🔔'} *${storeName}*`,
+    escalation ? `${runs.length} overdue · Check with the shift` : counts.filter(Boolean).join(' · '),
+    '',
+    ...preview.map(r => briefLine(r, timeZone, escalation)),
+  ];
+  if (more) lines.push(`+${more} more${urgentMore ? ` · ${urgentMore} urgent` : ''}`);
+  if (!escalation && runs.length === 1 && due && runs[0].instructions) lines.push(briefTitle(runs[0].instructions, 90));
+  lines.push('', escalation ? 'Reply *TASKS* for the list.' : 'Reply or caption: number + proof. *TASKS* for all.');
+  return { text: lines.join('\n'), ordered };
+}
 
 export function alertMessage(storeName: string, runs: MessageRun[], timeZone: string): string {
-  return [`⏰ ${storeName} · tasks due now`, ...runs.map((r) => line(r, timeZone)), '', HOW_TO].join('\n');
+  return taskBrief(storeName, runs, timeZone).text;
 }
 
-export function reminderMessage(storeName: string, runs: MessageRun[], timeZone: string, now: Date): string {
-  const lines = runs.map((r) => {
-    const minutes = Math.max(0, Math.round((now.getTime() - r.dueAt.getTime()) / 60000));
-    return `${label(r)} (due ${formatLocalTime(r.dueAt, timeZone)}, ${minutes} min ago) — ${proof(r.evidence, r)}`;
-  });
-  return [`🔔 ${storeName} · still open`, ...lines, '', 'Reply with the number and your proof.'].join('\n');
+export function reminderMessage(storeName: string, runs: MessageRun[], timeZone: string, _now: Date): string {
+  return taskBrief(storeName, runs.map(r => ({ ...r, reminder: true })), timeZone).text;
 }
 
-export function escalationMessage(storeName: string, runs: MessageRun[], timeZone: string, now: Date): string {
-  const lines = runs.map((r) => {
-    const minutes = Math.max(0, Math.round((now.getTime() - r.dueAt.getTime()) / 60000));
-    return `${label(r)} (due ${formatLocalTime(r.dueAt, timeZone)}, ${minutes} min ago)`;
-  });
-  return [`🚨 ${storeName} · not done yet`, ...lines, '', 'The team has been reminded. Reply TASKS to see everything open.'].join('\n');
+export function escalationMessage(storeName: string, runs: MessageRun[], timeZone: string, _now: Date): string {
+  return taskBrief(storeName, runs, timeZone, true).text;
 }
 
 export function doneMessage(run: MessageRun, completedAt: Date, timeZone: string, lateMinutes: number, stillOpen: number, reading?: string): string {
