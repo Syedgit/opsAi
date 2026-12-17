@@ -20,7 +20,7 @@ Every enabled web agent should let an authorized user open sales, invoices, task
 
 ### WhatsApp task briefs
 
-For each business and matching set of recipients, combine new tasks and reminders eligible on the same tick. Show counts, up to two titles with actual task numbers, local times and proof requirements, plus the remaining count. Put critical checks and expiry items first. `TASKS` requests current open work. Send at most two routine follow-ups per occurrence; keep the timed expiry warning and critical manager escalation separate. Owner briefs count completed, open and missed tasks rather than enumerating completed work.
+For each business and matching set of recipients, combine tasks due on the same tick. Show counts, up to two titles with actual task numbers, local times and proof requirements, plus the remaining count. Put critical checks and expiry items first. `TASKS` requests current open work. Send one routine alert per scheduled occurrence, even when proof never arrives. Explicit repeat schedules create new occurrences. Keep the timed expiry warning and critical manager escalation separate. Owner briefs count completed, open and missed tasks rather than enumerating completed work.
 
 ### Customers and project work
 

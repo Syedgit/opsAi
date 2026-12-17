@@ -111,6 +111,7 @@ export const TaskTemplateInputSchema = z
     photoCheck: z.string().trim().max(200).nullish().transform((v) => v || null),
     // Left out: taken from the criticality (50 / 20 / 3), or 1 when there is none.
     points: z.number().int().min(0).max(100).optional(),
+    // Legacy API/storage field only. Only repeatEveryMinutes schedules extra occurrences.
     remindEveryMinutes: z.number().int().min(5).max(240).default(15),
     escalateAfterMinutes: z.number().int().min(10).max(1440).nullish().transform((v) => v ?? null),
     lateAfterMinutes: z.number().int().min(5).max(720).default(60),

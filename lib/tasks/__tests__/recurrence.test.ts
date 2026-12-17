@@ -217,29 +217,43 @@ const at = (iso: string) => new Date(iso);
 describe('short WhatsApp task briefs', () => {
   beforeEach(() => { jest.clearAllMocks(); });
 
-  it('combines due and overdue items, keeps real codes, and stops after two reminders', async () => {
+  it('alerts only at scheduled times even when proof never arrives', async () => {
     const db = fakePrisma([
-      template({ title: 'Restock' }),
+      template({ title: 'Restock', remindEveryMinutes: 5 }),
       template({ id: 't2', title: 'Check dates', criticality: 'critical', evidence: 'photo' }),
-      template({ id: 't3', title: 'Lock up', startTime: '10:15' }),
+      template({ id: 't3', title: 'Check stock' }),
+      template({ id: 't4', title: 'Lock up', startTime: '10:15' }),
     ]);
     Object.assign(db.userDirectory, { findMany: async () => [{ phoneE164: 'worker', role: 'STAFF' }] });
     const tick = (minute: string) => runTaskTick(db as never, at(`2026-12-15T15:${minute}:00Z`));
-    await tick('00');
-    expect(await tick('15')).toMatchObject({ alerted: 1, reminded: 2 });
+    expect(await tick('00')).toMatchObject({ alerted: 3, reminded: 0 });
+    expect(await tick('05')).toMatchObject({ alerted: 0, reminded: 0 });
+    expect(await tick('15')).toMatchObject({ alerted: 1, reminded: 0 });
     const calls = jest.mocked(sendWhatsAppTextOrTemplate).mock.calls;
     expect(calls).toHaveLength(2);
-    expect(calls[1][2]).toContain('1 due now · 2 still open');
-    expect(calls[1][2]).toContain('2. ❗Check dates');
-    expect(calls[1][2]).toContain('3. Lock up');
-    expect(calls[1][2]).toContain('+1 more');
-    expect(calls[1][2]).not.toMatch(/Restock|min ago/);
-    expect(calls[1][4]?.params[1]).toBe('Check dates (+2 more tasks)');
+    expect(calls[0][2]).toContain('2. ❗Check dates');
+    expect(calls[0][2]).toContain('+1 more');
+    expect(calls[0][4]?.params[1]).toBe('Check dates (+2 more tasks)');
+    expect(calls[1][2]).toContain('4. Lock up');
+    expect(calls[1][2]).not.toMatch(/Restock|Check dates|still open/);
     expect(await tick('15')).toMatchObject({ alerted: 0, reminded: 0 });
-    expect((await tick('30')).reminded).toBe(3);
-    expect((await tick('45')).reminded).toBe(1);
+    expect((await tick('30')).reminded).toBe(0);
+    expect((await tick('45')).reminded).toBe(0);
     expect((await runTaskTick(db as never, at('2026-12-15T16:00:00Z'))).reminded).toBe(0);
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(2);
+    expect(db.runs.every(r => r.status === 'OPEN' && r.reminderCount === 0)).toBe(true);
+    expect(await runTaskTick(db as never, at('2026-12-16T15:00:00Z'))).toMatchObject({ alerted: 3, reminded: 0 });
+    expect(calls).toHaveLength(3);
+  });
+
+  it('keeps explicitly scheduled repeats separate from the old proof timer', async () => {
+    const db = fakePrisma([template({ repeatEveryMinutes: 30, endTime: '10:30' })]);
+    Object.assign(db.userDirectory, { findMany: async () => [{ phoneE164: 'worker', role: 'STAFF' }] });
+    for (const minute of ['00', '15', '30', '45']) {
+      const result = await runTaskTick(db as never, at(`2026-12-15T15:${minute}:00Z`));
+      expect(result).toMatchObject({ alerted: ['00', '30'].includes(minute) ? 1 : 0, reminded: 0, errors: 0 });
+    }
+    expect(sendWhatsAppTextOrTemplate).toHaveBeenCalledTimes(2);
   });
 
   it('does not borrow another business’s manager phone for reminders or briefs', async () => {
@@ -316,16 +330,19 @@ describe('7-Eleven label delivery', () => {
     ] } } }] });
     return (iso: string) => runTaskTick(db as never, at(iso));
   }
-  it('routes at 9pm, hands off to the next shift and escalates only once', async () => {
+  it('routes at 9pm without nagging the next shift and preserves the timed warning and escalation', async () => {
     const tick = setup('seven_eleven');
     await tick('2026-12-16T01:55Z');
     expect(sendWhatsAppTextOrTemplate).not.toHaveBeenCalled();
     expect((await tick('2026-12-16T02:00Z')).alerted).toBe(1);
     expect(jest.mocked(sendWhatsAppTextOrTemplate).mock.calls.map(c => c[1])).toEqual(['evening']);
     expect((await tick('2026-12-16T03:00Z')).escalated).toBe(1);
-    expect(jest.mocked(sendWhatsAppTextOrTemplate).mock.calls.map(c => c[1])).toEqual(['evening', 'night', 'boss']);
+    expect(jest.mocked(sendWhatsAppTextOrTemplate).mock.calls.map(c => c[1])).toEqual(['evening', 'boss']);
     await tick('2026-12-16T03:05Z');
     expect(jest.mocked(sendWhatsAppTextOrTemplate).mock.calls.filter(c => c[1] === 'boss')).toHaveLength(1);
+    expect((await tick('2026-12-16T12:55Z')).reminded).toBe(0);
+    expect((await tick('2026-12-16T13:00Z')).reminded).toBe(1);
+    expect((await tick('2026-12-16T13:15Z')).reminded).toBe(0);
   });
   it('retains store-wide delivery and summary-only escalation elsewhere', async () => {
     const tick = setup('convenience');

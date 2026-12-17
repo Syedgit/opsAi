@@ -215,7 +215,7 @@ const DEFS: AgentToolDef[] = [
     function: {
       name: 'list_tasks',
       description:
-        'The store\'s checklist tasks with their id, schedule, proof type, reminder and escalation settings, whether each is active, and whether WhatsApp task alerts are on. Call before changing a task so you have its id.',
+        'The store\'s checklist tasks with their id, schedule, proof type, escalation settings, whether each is active, and whether WhatsApp task alerts are on. Each scheduled occurrence alerts once. Call before changing a task so you have its id.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
     },
   },
@@ -227,8 +227,8 @@ const DEFS: AgentToolDef[] = [
         'Create a checklist task, or change an existing one (pass its id from list_tasks and only the fields to change). Pause or resume a task with active=false/true. Saves immediately.',
         'Times are 24h HH:MM in store time. Days of week: 0=Sunday … 6=Saturday.',
         'frequency: weekly (daysOfWeek, default every day) | interval (every intervalDays days) | monthly (monthDays) | once (anchorDate).',
-        'A repeating task (e.g. every 60 min) needs startTime, endTime and repeatEveryMinutes.',
-        'evidence = proof staff send: photo | text | either | none. remindEveryMinutes = WhatsApp reminder gap (5–240). escalateAfterMinutes = tell the owner/managers when still open this long (10–1440).',
+        'Alert once per scheduled occurrence. Missing proof does not trigger reminders. Only set repeatEveryMinutes with startTime and endTime when the user explicitly asks for multiple scheduled occurrences during the day.',
+        'evidence = proof staff send: photo | text | either | none. escalateAfterMinutes = escalation threshold (10–1440 minutes); only critical 7-Eleven tasks and label checks notify managers.',
       ].join('\n'),
       parameters: {
         type: 'object',
@@ -247,7 +247,6 @@ const DEFS: AgentToolDef[] = [
           anchorDate: { type: 'string', description: 'YYYY-MM-DD' },
           evidence: { type: 'string', enum: ['photo', 'text', 'either', 'none'] },
           photoCheck: { type: 'string', description: 'What a proof photo must show; AI checks it.' },
-          remindEveryMinutes: { type: 'number' },
           escalateAfterMinutes: { type: 'number' },
           lateAfterMinutes: { type: 'number' },
           active: { type: 'boolean' },

@@ -133,7 +133,6 @@ export async function listTasks(prisma: PrismaClient, store: Store, _args?: Reco
       active: t.active,
       category: CATEGORY_LABEL[t.category as keyof typeof CATEGORY_LABEL] ?? t.category,
       proof: t.evidence,
-      remindEveryMinutes: t.remindEveryMinutes,
       escalateAfterMinutes: t.escalateAfterMinutes,
       instructions: t.instructions,
     })),
@@ -154,7 +153,6 @@ const TASK_FIELDS = [
   'anchorDate',
   'evidence',
   'photoCheck',
-  'remindEveryMinutes',
   'escalateAfterMinutes',
   'lateAfterMinutes',
   'active',
@@ -193,7 +191,6 @@ export async function saveTask(prisma: PrismaClient, store: Store, args: Record<
     when: describeSchedule(saved),
     active: saved.active,
     proof: saved.evidence,
-    remindEveryMinutes: saved.remindEveryMinutes,
     escalateAfterMinutes: saved.escalateAfterMinutes,
   };
 }

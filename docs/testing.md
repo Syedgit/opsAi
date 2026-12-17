@@ -2,7 +2,11 @@
 
 ### WhatsApp task briefs
 
-An in-memory replay of six scheduler times across three synthetic businesses showed one combined brief per eligible recipient group, no resend on a repeated sequential tick, two routine follow-ups per occurrence, and no delivery to a store without a local number. A 14-item batch displayed two titles and “+12 more”. Daily summary text was previewed separately. No provider, database writes, live cron or overlapping-worker test. Regression cases added to `recurrence.test.ts` and `adminSummary.test.ts`; Jest not run.
+2026-12-16: Replayed 15 scheduler ticks across three synthetic businesses with outbound messages intercepted. A 10:00 daily task stayed open without proof and sent next at 10:00 the following day. A separate 10:00–10:30 half-hour schedule sent twice, with no extra sends at 10:15 or 10:45. The timed label warning and critical manager escalation each fired once. Sequential replay only, no concurrent workers or live delivery. Updated `recurrence.test.ts`; Jest not run.
+
+Chrome fixture checks at 1440 and 390 px passed Crew, setup, Agent, Reminders (old interval absent, explicit repeats toggle without changing the time), sales, invoices, expenses, summary, billing, home and pricing. Local session at login, no authenticated S002 test. Build and both TypeScript checks passed. Lint: 93 warnings, no errors.
+
+Earlier brief tests (2026-12-15): a 14-item batch displayed two titles and “+12 more”; a store without local numbers received no delivery. The two-follow-up policy tested that day has been removed.
 
 Chrome at 1440 and 390 px with intercepted APIs passed Crew (sample expiry reply and composer), Tasks setup, Agent, People, Reminders switch off/on, sales, invoices, expenses, summary, billing, home and pricing. The signed-in browser was at login; no live S002 verification. Both TypeScript projects and build passed; lint: 93 warnings, no errors.
 

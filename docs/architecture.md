@@ -29,6 +29,8 @@ The service uses confirmed `UNKNOWN` actions with a reserved sender, not financi
 
 ### Scheduled WhatsApp briefs
 
+`repeatEveryMinutes` defines explicit scheduled times within a day. Once `alertedAt` is set, missing evidence never schedules another routine notice. The older `remindEveryMinutes` is accepted for compatibility but ignored by the scheduler. A 7-Eleven expiry warning has a separate clock and uses `lastReminderAt` to avoid repeating it.
+
 `lib/tasks/tick.ts` groups eligible runs within a store by resolved recipients, preserving due-shift and handoff routing. `messages.ts` renders a two-item preview and `adminSummary.ts` renders counts. The existing Meta `task_due` template still takes three parameters outside the messaging window. A successful brief advances every included run, including those represented by the remaining count. Muted stores advance without sending. The existing tick delivery helpers now use active local directory contacts only, including for deposit nudges and hours digests. Gmail delivery is separate.
 
 ## Storage contract

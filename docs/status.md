@@ -1,6 +1,6 @@
-# OpsAI project status · 2026-12-15
+# OpsAI project status · 2026-12-16
 
-Short WhatsApp task briefs are implemented locally, not deployed by this change. Each business now needs its own active WhatsApp contacts under People. See [test evidence](testing.md#whatsapp-task-briefs).
+WhatsApp task alerts now follow scheduled occurrences only. Missing proof leaves work open without routine repeat messages. Explicitly scheduled repeats, timed product expiry warnings and critical manager escalations remain separate. Each business needs its own active WhatsApp contacts under People. See [test evidence](testing.md#whatsapp-task-briefs).
 
 [Chat workspace v2](workspace-v2.md) is implemented locally following owner approval. The [original baseline](baseline.md) records pre-existing failures. No deployment. The next safety priority remains a synthetic two-store confirmation test.
 

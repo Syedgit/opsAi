@@ -35,17 +35,15 @@ import {
  * Each call, for every store with active tasks:
  *   1. creates a run for each task that has come due,
  *   2. closes runs that were replaced by a newer one (or are over a day old),
- *   3. announces newly due tasks and reminds staff about open ones,
+ *   3. announces each scheduled occurrence once, plus timed expiry warnings,
  *   4. sends brief daily / weekly summaries and applicable critical escalations.
  * It is safe to call twice in a row: runs are unique per task and due time, and each message is
  * only sent once its own timer has elapsed.
  */
 
-const MAX_REMINDERS = 2;
 const HARD_CAP_MS = 24 * 60 * 60 * 1000;
 /** A task that only comes round every few days or once a month gets longer to be finished before it counts as missed. */
 const RARE_TASK_CAP_MS = 72 * 60 * 60 * 1000;
-const DEFAULT_REMIND_MINUTES = 15;
 const DEFAULT_ESCALATE_MINUTES = 60;
 
 export interface TickResult {
@@ -85,7 +83,6 @@ interface TemplateRow {
   evidence: string;
   photoCheck: string | null;
   points: number;
-  remindEveryMinutes: number;
   escalateAfterMinutes: number | null;
   lateAfterMinutes: number;
   active: boolean;
@@ -402,7 +399,7 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
   function batches(rows: RunRow[], defaults: Set<string>) {
     const groups = new Map<string, { phones: Set<string>; rows: RunRow[]; shift: boolean }>();
     for (const run of rows) {
-      // A new task belongs to its scheduled shift; an overdue task follows the handoff.
+      // New tasks belong to the scheduled shift; timed expiry warnings go to the current shift.
       const shift = roster && byId.get(run.templateId)?.shift
         ? roster.at(run.alertedAt ? now : run.dueAt).map(person => person.phoneE164) : [];
       const phones = shift.length ? new Set(shift) : defaults;
@@ -423,10 +420,10 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
     return `${count} saved labels · ${dueLabels.length} due through tomorrow. Reply “show labels” for details.`;
   }
 
-  // Combine due and repeat notices only within the same business and recipient group.
+  // Missing proof never schedules a follow-up. Explicit repeats create separate runs above.
   const dueForBrief = live.filter((r) => {
     if (!r.alertedAt) return true;
-    // A timed expiry warning can still fire after the two routine reminders.
+    // This warning is tied to a product's expiry clock, not time since the last alert.
     if (seven && isLabelKey(r.fallback) && byId.get(r.templateId)?.anchorDate === today) {
       const clock = clockOfKey(r.fallback);
       const minute = clock ? parseHHMM(clock) : null;
@@ -435,14 +432,12 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
         if (now.getTime() >= warning && (r.lastReminderAt ?? r.alertedAt).getTime() < warning) return true;
       }
     }
-    if (r.reminderCount >= MAX_REMINDERS) return false;
-    const every = (byId.get(r.templateId)?.remindEveryMinutes ?? DEFAULT_REMIND_MINUTES) * 60000;
-    return now.getTime() - (r.lastReminderAt ?? r.alertedAt).getTime() >= every;
+    return false;
   });
   const contacts = alertsOn && dueForBrief.length ? await taskContacts(prisma, storeId) : null;
   for (const { phones, rows, shift } of batches(dueForBrief, contacts?.targets ?? new Set<string>())) {
     const fresh = rows.filter(r => !r.alertedAt);
-    const reminders = rows.filter(r => r.alertedAt);
+    const expiryWarnings = rows.filter(r => r.alertedAt);
     if (contacts) {
       const { text, ordered } = taskBrief(store.storeName, rows.map(r => ({
         ...toMessageRun(r, instructions(r)), reminder: !!r.alertedAt, urgent: isLabelKey(r.fallback),
@@ -458,7 +453,7 @@ async function tickStore(prisma: PrismaClient, storeId: string, templates: Templ
       fresh.forEach(r => (r.alertedAt = now));
       if (alertsOn) result.alerted += fresh.length;
     }
-    for (const r of reminders) {
+    for (const r of expiryWarnings) {
       const updated = await prisma.taskRun.updateMany({
         where: { storeId, id: r.id, status: 'OPEN', reminderCount: r.reminderCount },
         data: { lastReminderAt: now, reminderCount: r.reminderCount + 1 },

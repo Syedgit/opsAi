@@ -730,7 +730,6 @@
             '<div><label>Until (same day, after start)</label><input type="time" name="endTime" value="' + esc(endTime) + '"' + (repeats ? ' required' : '') + '></div>' +
             '<p class="muted" style="grid-column:1/-1;margin:0;">Repeats need a later end time on the same day (e.g. start 7:00, until 15:00).</p></div></div>' +
             '<div class="grid">' +
-            '<div><label>Remind every (minutes)</label><input type="number" name="remindEveryMinutes" min="5" max="240" value="' + esc(val('remindEveryMinutes', 15)) + '"></div>' +
             '<div><label>Tell the owner after (minutes)</label><input type="number" name="escalateAfterMinutes" min="10" max="1440" value="' + esc(val('escalateAfterMinutes', 60)) + '"></div>' +
             '<div><label>Counts as late after (minutes)</label><input type="number" name="lateAfterMinutes" min="5" max="720" value="' + esc(val('lateAfterMinutes', 60)) + '"></div>' +
             '</div></details>' +
@@ -1176,7 +1175,7 @@
             '<div><strong>WhatsApp task alerts</strong>' +
             '<div class="muted" style="margin-top:4px;font-size:13px;">' +
             (openN ? openN + ' open right now. ' : 'No open tasks. ') +
-            'Up to two routine reminders per task. Reply <strong>TASKS</strong> on WhatsApp for the full list.</div></div>' +
+            'One alert per scheduled time. No repeat alerts for missing proof. Reply <strong>TASKS</strong> on WhatsApp for the full list.</div></div>' +
             '<div class="row" style="gap:10px;align-items:center;">' +
             '<label style="display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;white-space:nowrap;">' +
             '<input type="checkbox" aria-label="WhatsApp task alerts" data-task-alerts' + (alertsOn ? ' checked' : '') + '> ' + (alertsOn ? 'On' : 'Off') + '</label>' +
@@ -1800,7 +1799,6 @@
             evidence: f.get('evidence'),
             photoCheck: f.get('photoCheck') || null,
             points: num('points') === null ? undefined : num('points'),
-            remindEveryMinutes: num('remindEveryMinutes') || 15,
             escalateAfterMinutes: num('escalateAfterMinutes'),
             lateAfterMinutes: num('lateAfterMinutes') || 60,
             active: f.get('active') === 'on'
