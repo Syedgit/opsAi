@@ -57,7 +57,7 @@ function headerValue(headers: gmail_v1.Schema$MessagePartHeader[] | undefined, n
  */
 export async function scanGmailForActionItems(
   auth: OAuth2Client,
-  options: { afterMs?: number; maxMessages?: number; ownerRules?: GmailOwnerRule[] } = {}
+  options: { beforeMs?: number; afterMs?: number; maxMessages?: number; ownerRules?: GmailOwnerRule[] } = {}
 ): Promise<GmailHit[]> {
   const gmail = google.gmail({ version: 'v1', auth });
   const maxMessages = Math.min(Math.max(options.maxMessages ?? 40, 1), 100);
@@ -83,6 +83,11 @@ export async function scanGmailForActionItems(
       format: 'metadata',
       metadataHeaders: ['From', 'Subject', 'Date'],
     });
+    // Gmail query times have second precision. Use half-open millisecond windows for cron.
+    if (options.beforeMs !== undefined) {
+      const received = Number(msg.data.internalDate);
+      if (!Number.isFinite(received) || received < (options.afterMs ?? 0) || received >= options.beforeMs) continue;
+    }
     const headers = msg.data.payload?.headers;
     const subject = headerValue(headers, 'Subject');
     const from = headerValue(headers, 'From');

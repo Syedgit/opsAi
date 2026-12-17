@@ -61,3 +61,5 @@ The [WhatsApp tool](screenshots/whatsapp/status-1440.png) now opens in the works
 WhatsApp owner status now checks the selected membership role in application code to support legacy varchar columns (Postgres 42883). Seven connection tests and both TypeScript projects passed. A read-only status lookup succeeded. No live linking or message delivery was tested.
 
 Owner WhatsApp setup now checks server readiness before requesting a phone number. Local linking requires the real Meta app secret, channel ID and display number. Configuration alone does not verify webhook delivery.
+
+Scheduled Gmail scans use a 15-minute interval offset from task runs. Each business claims its scan window before delivery and routes private and group hits separately. Failed deliveries after a claim are not retried automatically. Production activation requires CRON_SECRET and a successful deployment.

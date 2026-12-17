@@ -69,7 +69,8 @@ export async function runGmailActionDigests(
 ): Promise<GmailDigestRunResult> {
   const rows = await prisma.gmailConnection.findMany({
     where: { status: 'active' },
-    select: { storeId: true, googleEmail: true, lastSyncAt: true },
+    select: { storeId: true, googleEmail: true, lastSyncAt: true, updatedAt: true },
+    orderBy: { lastSyncAt: { sort: 'asc', nulls: 'first' } },
     take: 200,
   });
 
@@ -86,43 +87,42 @@ export async function runGmailActionDigests(
       const creds = await loadActiveGmailRefreshToken(prisma, row.storeId);
       if (!creds) continue;
       const afterMs = row.lastSyncAt
-        ? Math.max(row.lastSyncAt.getTime() - 60 * 60 * 1000, now.getTime() - 48 * 60 * 60 * 1000)
+        ? Math.max(row.lastSyncAt.getTime(), now.getTime() - 48 * 60 * 60 * 1000)
         : now.getTime() - 36 * 60 * 60 * 1000;
 
       const auth = await gmailClientFromRefreshToken(creds.refreshToken);
       const hits = await scanGmailForActionItems(auth, {
         afterMs,
+        beforeMs: now.getTime(),
         maxMessages: 40,
         ownerRules: creds.rules,
       });
       result.scanned += 1;
-      await touchGmailSync(prisma, row.storeId, true);
-
-      if (hits.length === 0) continue;
+      // Only one invocation may claim this window. Reject concurrent edits and disconnects.
+      const claim = await prisma.gmailConnection.updateMany({
+        where: { storeId: row.storeId, status: 'active', updatedAt: row.updatedAt, lastSyncAt: row.lastSyncAt },
+        data: { lastSyncAt: now, lastError: null },
+      });
+      if (!claim.count || hits.length === 0) continue;
       result.withHits += 1;
 
-      const text = formatGmailHitsDigest(creds.email, hits);
-      const channels = channelsForGmailHits(
-        hits.map((h) => h.reason),
-        creds.rules
-      );
-      let sentHere = 0;
-      let groupPosted = 0;
-
-      if (channels.group) {
-        groupPosted = await postToStoreGroups(prisma, row.storeId, text);
-        sentHere += groupPosted;
-      }
-
-      const needDm = channels.dm || (channels.group && groupPosted === 0);
+      const routed = hits.map(hit => ({ hit, ...channelsForGmailHits([hit.reason], creds.rules) }));
+      const groupHits = routed.filter(item => item.group).map(item => item.hit);
+      const groupPosted = groupHits.length
+        ? await postToStoreGroups(prisma, row.storeId, formatGmailHitsDigest(creds.email, groupHits))
+        : 0;
+      let sentHere = groupPosted;
+      const direct = routed.filter(item => item.dm || (item.group && !groupPosted)).map(item => item.hit);
+      const needDm = direct.length > 0;
       if (needDm) {
+        const text = formatGmailHitsDigest(creds.email, direct);
         const targets = await whatsappTargetsForStore(prisma, row.storeId);
         if (targets.length === 0 && groupPosted === 0) {
           logApp('gmail.digest', { storeId: row.storeId, ok: false, reason: 'no_whatsapp_target' });
           continue;
         }
         const store = await prisma.storeConfig.findUnique({ where: { storeId: row.storeId }, select: { storeName: true } });
-        const template = emailAlertFallback(store?.storeName || row.storeId, hits);
+        const template = emailAlertFallback(store?.storeName || row.storeId, direct);
         for (const target of targets) {
           const ok = await sendWhatsAppTextOrTemplate(prisma, target.phoneE164, text, target.storeId, template);
           if (ok) sentHere += 1;

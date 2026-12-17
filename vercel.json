@@ -240,9 +240,14 @@
     {
       "path": "/api/cron/tasks",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/gmail",
+      "schedule": "2,17,32,47 * * * *"
     }
   ],
   "functions": {
+    "api/cron/gmail.ts": { "maxDuration": 60 },
     "api/webhook/whatsapp.ts": {
       "maxDuration": 60
     },

@@ -189,7 +189,7 @@ export async function touchGmailSync(
   await prisma.gmailConnection.updateMany({
     where: { storeId },
     data: {
-      lastSyncAt: new Date(),
+      ...(ok ? { lastSyncAt: new Date() } : {}),
       lastError: ok ? null : (error || 'sync failed').slice(0, 500),
     },
   });
