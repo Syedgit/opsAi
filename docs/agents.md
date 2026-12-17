@@ -31,3 +31,8 @@ For normal web questions, the API resolves the selected agent from the validated
 The instructions live in lib/agents/expertise.ts. The combination of store, actor, plan, channel and business type still determines tool availability. Selection adds no tool, removes no tool and does not trigger another model call. The same reasoning loop processes the whole request, including questions spanning multiple specialties. The explicit navigation shortcuts, direct photo and close handling, approval rules, verified fallback, and WhatsApp path retain their prior behavior.
 
 To disable the added prompt layer, omit webAgent in api/stores/ask.ts. The existing shared loop and supervisor routing work without it. No data migration is required.
+
+### Guardrail review · December 17
+The shared loop checks dollar and USD-prefixed figures against successful results from the current turn. Previous replies can resolve a follow-up topic but do not provide monetary evidence. Calculator responses contribute only the result. Common identifiers, counts and measures are excluded from monetary evidence. Volumes can still be used in calculations. Checks preserve negative signs and allow rounding to the nearest whole dollar. A rejected answer triggers a correction attempt, then a clarification if still unsupported. Rejection logs contain counts instead of answer text and amounts.
+
+This checks numbers, not their association with a particular date or metric. The field filter is not a complete type system for money. Unmarked numbers, incorrect tool selection, and misleading document text remain risks. Use server-rendered totals and record-level citations for higher-assurance reporting in a future change.

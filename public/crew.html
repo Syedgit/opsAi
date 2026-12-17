@@ -422,7 +422,19 @@
             .messages { padding: 18px 14px 8px; gap: 18px; }
             .composer-wrap { padding-left: 12px; padding-right: 12px; }
         }
+        #captureDialog { margin:auto; width:min(410px,92vw); max-height:90dvh; padding:20px; border:0; border-radius:22px; color:#102d40; background:white; box-shadow:0 16px 70px #092b4140; }
+        #captureDialog::backdrop { background:#051c3470; }
+        #captureDialog header { display:flex; align-items:center; justify-content:space-between; font-size:19px; }
+        #captureDialog p { color:#496175; font-size:14px; line-height:1.5; margin:8px 0 16px; }
+        #captureDialog button { font:inherit; font-size:14px; font-weight:650; border:0; border-radius:12px; background:#edf4f8; color:#102d40; padding:12px; cursor:pointer; }
+        #captureDialog #closeCapture { font-size:22px; padding:4px 11px; }
+        #captureDialog .sources { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+        #captureDialog svg { display:block; margin:0 auto 7px; width:24px; height:24px; stroke:var(--accent,#007661); stroke-width:1.8; fill:none; stroke-linejoin:round; stroke-linecap:round; }
+        #captureDialog video { width:100%; max-height:42dvh; background:#102d40; border-radius:12px; }
+        #captureDialog #takePicture { width:100%; margin:8px 0 14px; color:white; background:var(--accent,#007661); }
+        #captureDialog [hidden] { display:none; }
     </style>
+    <script defer src="/chat-capture.js?v=1"></script>
     <link rel="stylesheet" href="/workspace.css?v=13">
     <link rel="stylesheet" href="/customer-work.css?v=1">
     <link rel="stylesheet" href="/whatsapp-connect.css?v=2">
@@ -430,6 +442,17 @@
     <script src="/whatsapp-connect.js?v=3"></script>
 </head>
 <body>
+<dialog id="captureDialog" aria-labelledby="captureTitle">
+    <header><strong id="captureTitle">Add a photo</strong><button type="button" id="closeCapture" aria-label="Close photo options">×</button></header>
+    <p role="status"></p>
+    <video muted playsinline hidden aria-label="Camera preview"></video>
+    <button type="button" id="takePicture" disabled hidden>Take picture</button>
+    <div class="sources">
+        <button type="button" id="openCamera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h5l2-3h4l2 3h5v14H3z"/><circle cx="12" cy="13" r="4"/></svg>Camera</button>
+        <button type="button" id="pastePhoto"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="5" rx="2"/><path d="M8 4H4v17h16V4h-4M8 12h8M8 16h5"/></svg>Paste</button>
+        <button type="button" id="browsePhoto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h8l2 3h10v12H2zM2 11h20"/></svg>Browse</button>
+    </div>
+</dialog>
     <div id="appSplash" aria-hidden="true"><img src="/icon-192.png" alt=""><span>opsAi</span></div>
     <button id="shade" hidden aria-label="Close navigation"></button>
     <aside id="rail" aria-label="Workspace">
@@ -779,7 +802,7 @@
     function fileToPhoto(file) {
         return new Promise(function (resolve, reject) {
             if (!file || !/^image\/(jpeg|png|webp|gif)$/i.test(file.type)) {
-                reject(new Error('Use a JPEG or PNG photo.'));
+                reject(new Error('Use a JPEG, PNG, WebP or GIF image.'));
                 return;
             }
             if (file.size > 8 * 1024 * 1024) {
@@ -807,7 +830,7 @@
                 const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
                 const base64 = dataUrl.split(',')[1] || '';
                 if (base64.length < 40 || base64.length > 3000000) {
-                    reject(new Error('That photo is too large to send. Crop in closer on the label.'));
+                    reject(new Error('That photo is too large to send. Crop the image and try again.'));
                     return;
                 }
                 resolve({ dataUrl: dataUrl, base64: base64, mime: 'image/jpeg' });
@@ -826,11 +849,7 @@
         const clear = document.getElementById('crewPhotoClear');
         if (!btn || !input || btn.dataset.bound) return;
         btn.dataset.bound = '1';
-        btn.addEventListener('click', function () { input.click(); });
-        input.addEventListener('change', function () {
-            const file = input.files && input.files[0];
-            input.value = '';
-            if (!file) return;
+        bindChatCapture({ button: btn, files: input, report: text => note('err', text), attach(file) {
             const owner = agentId;
             fileToPhoto(file).then(function (photo) {
                 if (owner !== agentId) {
@@ -844,7 +863,7 @@
             }).catch(function (err) {
                 note('err', err.message || 'Could not add that photo.');
             });
-        });
+        } });
         if (clear) {
             clear.addEventListener('click', function () {
                 pendingPhoto = null;
@@ -952,12 +971,12 @@
         if (chatOk) {
             html +=
                 '<div class="photo-pending" id="crewPhotoPending" hidden>' +
-                '<img id="crewPhotoPreview" alt="Label photo">' +
+                '<img id="crewPhotoPreview" alt="Attached photo">' +
                 '<button type="button" id="crewPhotoClear" aria-label="Remove photo">×</button>' +
                 '</div>' +
                 '<button type="button" hidden id="invoiceTag"></button><form class="composer" id="crewForm">' +
                 '<input type="file" id="crewPhoto" accept="image/jpeg,image/png,image/webp,image/gif" hidden>' +
-                '<button type="button" class="mic" id="crewPhotoBtn" aria-label="Add photo">' +
+                '<button type="button" class="mic" id="crewPhotoBtn" aria-label="Add photo" aria-haspopup="dialog" title="Camera, paste or browse">' +
                 '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 14a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/></svg>' +
                 '</button>' +
                 '<textarea name="question" rows="1" maxlength="500" placeholder="Message ' +

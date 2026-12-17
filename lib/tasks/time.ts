@@ -115,3 +115,10 @@ export function formatLocalTime(date: Date, timeZone: string): string {
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   return `${h12}:${pad(m)}${h24 >= 12 ? 'pm' : 'am'}`;
 }
+
+/** Reject calendar rollovers such as a photographed February 30 becoming March 2. */
+export function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}

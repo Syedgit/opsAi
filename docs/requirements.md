@@ -49,3 +49,7 @@ Settings navigation must preserve the selected store, visible tools, active agen
 An owner can create a business without WhatsApp. Only the signed-in owner can use the self-service connection flow. Preserve existing assignments, prevent number takeover and keep app chat available while a link is pending. A WhatsApp login and WhatsApp notifications remain separate from the business setup requirements.
 
 Show the selected business’s owner connection status even when setup was skipped. Keep the signed-in owner’s direct chat, staff access and business group invitations separate. A failed check must offer retry without reporting a disconnected account. Opening the panel must never create a group or send a message.
+
+Chat must accept a single image from camera, clipboard or device. Allow a caption, preview and removal before sending. Keep text paste intact. If permissions fail, keep browsing available. Invoice drafts require explicit confirmation.
+
+Financial replies should use current business data and avoid repeating an unsupported amount from chat history. Financial photos with uncertain fields must identify what to review before approval. A failed check must never silently replace a printed invoice total with a computed value.

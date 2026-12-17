@@ -50,3 +50,10 @@ describe('labelPhotoSentence', () => {
     expect(applyLabelCaption('Chili bag enjoy by 12/8/26 7:33pm', 'ignore me')).toBe('Chili bag enjoy by 12/8/26 7:33pm');
   });
 });
+
+it('does not turn a nonexistent expiry date into a reminder', () => {
+  const fields = parseLabelPhoto('{"name":"Example","expiresOn":"2026-02-29"}');
+  expect(fields?.expiresOn).toBeNull();
+  expect(labelPhotoSentence(fields!)).toBeNull();
+  expect(parseLabelPhoto('{"expiresOn":"2028-02-29"}')?.expiresOn).toBe('2028-02-29');
+});

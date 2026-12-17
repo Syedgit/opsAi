@@ -49,3 +49,6 @@ Rank recorded risks deterministically. Start an AI consultation only when the us
 ### Keep chat mounted during tool navigation
 
 Reuse standalone editors to preserve their forms and API behavior. Only editor routes allow same-origin framing in vercel.json. Authentication, hosted billing and external connections use the current top-level tab. Leaving the workspace can discard an unsent draft.
+
+### December 17 · Financial evidence and photo review
+Use fresh tool results for currency claims because clients can supply conversation history. Keep prior turns for context and retain the existing retry and clarification path. Show extra checks inline in the existing draft instead of adding another confirmation step. The confidence score is a model signal, not a measured accuracy percentage.

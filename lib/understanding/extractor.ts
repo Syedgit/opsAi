@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { isCalendarDate } from '../tasks/time';
 import { getAiConfig } from './config';
 import type { StoreProfile } from './profile';
 import { buildSystemPrompt } from './prompt';
@@ -54,7 +55,18 @@ export function parseModelOutput(raw: string | null | undefined): Understanding 
     const where = first ? `${first.path.join('.') || 'root'}: ${first.message}` : 'unknown field';
     return unknownUnderstanding(`The AI answer did not match the expected format (${where}).`);
   }
-  return parsed.data;
+  const result = parsed.data;
+  // Preserve readable fields instead of silently rolling an impossible date forward.
+  if (result.kind === 'invoice') {
+    for (const field of ['invoiceDate', 'dueDate', 'payBy'] as const) {
+      const date = result.invoice[field];
+      if (date != null && !isCalendarDate(date)) {
+        result.invoice[field] = null;
+        result.needsReview.push(field);
+      }
+    }
+  }
+  return result;
 }
 
 /* Minimal structural view of the OpenAI client so tests can pass a fake. */

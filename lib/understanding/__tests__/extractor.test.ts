@@ -371,3 +371,16 @@ describe('text model', () => {
     expect(seen).toEqual(['small-model', 'big-model']);
   });
 });
+
+it('holds impossible payment dates for review and never turns an unreadable total into zero', () => {
+  const invoice = { vendorName: 'Example', invoiceNumber: null, invoiceDate: '2026-02-30', dueDate: '2026-13-04', total: 42 };
+  const read = (total: number | null) => parseModelOutput(JSON.stringify({
+    kind: 'invoice', invoice: { ...invoice, total }, confidence: 0.98,
+  }));
+  expect(read(42)).toMatchObject({
+    kind: 'invoice', invoice: { invoiceDate: null, dueDate: null, total: 42 },
+    needsReview: ['invoiceDate', 'dueDate'],
+  });
+  expect(read(null).kind).toBe('unknown');
+  expect(read(0)).toMatchObject({ kind: 'invoice', invoice: { total: 0 } });
+});

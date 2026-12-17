@@ -57,7 +57,7 @@ import {
   fuelPricesPayload,
   resolveFuelSource,
 } from './fuelPrices';
-import { sanitizeNeedsReviewFields } from '../entryReview';
+import { LOW_CONFIDENCE, sanitizeNeedsReviewFields } from '../entryReview';
 
 /**
  * Turns a reading (Understanding) into saved-after-confirmation entries and a WhatsApp reply.
@@ -686,6 +686,13 @@ const REVIEW_LABEL: Record<string, string> = {
   reportDate: 'date',
   storeHint: 'store name',
   payouts: 'paid outs',
+  invoiceDate: 'invoice date',
+  dueDate: 'due date',
+  payBy: 'payment date',
+  vendorName: 'vendor',
+  total: 'invoice total',
+  totalDeposit: 'deposit amount',
+  depositDate: 'deposit date',
 };
 
 function cleanReview(needsReview: string[]): string[] {
@@ -796,13 +803,19 @@ export function planUnderstanding(understanding: Understanding, ctx: PlanContext
               pageRoles,
               store.profile?.gallonCommission ?? null
             );
+        const review = cleanReview(understanding.needsReview);
+        if (source === 'photo' && understanding.confidence <= LOW_CONFIDENCE) {
+          for (const key of ['reportDate', 'cashSales', 'cardSales', 'fuelSales', 'storeSalesTotal', 'reportedDayTotal', 'reportedDeposit'] as const) {
+            if (report[key] != null && !review.includes(key)) review.push(key);
+          }
+        }
         return {
           kind: 'daily_close',
           awaitingText,
           storeId: store.storeId,
           storeName: store.storeName,
           actionType: 'STORE_SALES',
-          payload: dailyClosePayload(merged, checks, cleanReview(understanding.needsReview), suggestedRule, {
+          payload: dailyClosePayload(merged, checks, review, suggestedRule, {
             updatesActionId: existing?.actionId,
             insideFromSheet,
             textReport,
@@ -813,7 +826,7 @@ export function planUnderstanding(understanding: Understanding, ctx: PlanContext
           confidence: understanding.confidence,
           lines: [
             ...lines,
-            ...reviewLine(cleanReview(understanding.needsReview)),
+            ...reviewLine(review),
             ...(suggestedRule
               ? [
                   `💡 OK also teaches me ${store.storeName}'s deposit rule (${describeDepositRule(suggestedRule)}). I'll warn you if a deposit ever differs.`,
@@ -848,6 +861,13 @@ export function planUnderstanding(understanding: Understanding, ctx: PlanContext
       const lines = invoiceLines(invoice, store.storeName, checks, today);
       if (updatesActionId) lines[1] = `🧾 Payment on ${invoice.vendorName ?? 'vendor'}`;
       const review = invoiceReviewFields(cleanReview(understanding.needsReview), invoice);
+      if (ctx.source === 'photo') {
+        const uncertain = understanding.confidence <= LOW_CONFIDENCE;
+        if ((uncertain || !invoice.vendorName?.trim()) && !review.includes('vendorName')) review.push('vendorName');
+        if (uncertain && !review.includes('invoiceDate')) review.push('invoiceDate');
+        const mathConflict = checks.some(c => c.status === 'fail' && ['line_math', 'lines_sum_total'].includes(c.id));
+        if ((uncertain || mathConflict) && !review.includes('total')) review.push('total');
+      }
       return {
         entries: [
           {
@@ -871,14 +891,19 @@ export function planUnderstanding(understanding: Understanding, ctx: PlanContext
         // A slip rarely names the store; the location it prints is used when it matches one of the owner's stores.
         const store = resolveStore(receipt.storeHint, ctx);
         const checks = [...(store.warning ? [store.warning] : []), ...checkDepositReceipt(receipt)];
+        const review = cleanReview(understanding.needsReview);
+        if (ctx.source === 'photo' && understanding.confidence <= LOW_CONFIDENCE) {
+          if (!review.includes('totalDeposit')) review.push('totalDeposit');
+          if (!review.includes('depositDate')) review.push('depositDate');
+        }
         return {
           kind: 'deposit_receipt',
           storeId: store.storeId,
           storeName: store.storeName,
           actionType: 'UNKNOWN',
-          payload: depositPayload(receipt, checks, cleanReview(understanding.needsReview)),
+          payload: depositPayload(receipt, checks, review),
           confidence: understanding.confidence,
-          lines: [...depositLines(receipt, store.storeName, checks), ...reviewLine(cleanReview(understanding.needsReview))],
+          lines: [...depositLines(receipt, store.storeName, checks), ...reviewLine(review)],
           checks,
         };
       });

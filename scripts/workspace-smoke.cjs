@@ -177,6 +177,7 @@ async function test(browser, width) {
   };
   try {
     await p.goto(base + '/');
+    await shot('invoice-hero');
     await p.locator('.appGrid button').first().waitFor();
     for (const name of ['WhatsApp', 'Gmail', 'Google Sheets', 'OpsAI app']) {
       await p.getByRole('button', {name, exact: true}).click();
@@ -240,6 +241,53 @@ async function test(browser, width) {
     await p.keyboard.press('Escape');
     assert(await p.locator('#themeOptions').isHidden());
     await shot('chat');
+    await p.click('#crewPhotoBtn');
+    await shot('photo-options');
+    await p.evaluate(() => {
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {configurable:true, value:async () => {throw new Error('Denied');}});
+    });
+    await p.click('#openCamera');
+    await p.getByText(/Camera unavailable/).waitFor();
+    await p.evaluate(() => { delete navigator.mediaDevices.getUserMedia; });
+    await p.click('#openCamera');
+    await p.waitForSelector('#takePicture:enabled');
+    const track = await p.locator('#captureDialog video').evaluateHandle(v => v.srcObject.getVideoTracks()[0]);
+    await p.click('#takePicture');
+    await p.waitForSelector('#crewPhotoPending');
+    assert.equal(await track.evaluate(t => t.readyState), 'ended');
+    await p.click('#crewPhotoClear');
+    await p.evaluate(async () => {
+      const png = await (await fetch('/icon-192.png')).blob();
+      Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{read:async () => [new ClipboardItem({'image/png':png})]}});
+    });
+    await p.click('#crewPhotoBtn');
+    await p.click('#pastePhoto');
+    await p.waitForSelector('#crewPhotoPending');
+    await p.click('#crewPhotoClear');
+    await p.evaluate(() => { delete navigator.clipboard; });
+    await ta.fill('Draft caption');
+    await ta.evaluate(async input => {
+      const png = await (await fetch('/icon-192.png')).blob();
+      const data = new DataTransfer();
+      data.items.add(new File([png], 'example.png', {type:'image/png'}));
+      input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data, bubbles:true,cancelable:true}));
+    });
+    await p.waitForSelector('#crewPhotoPending');
+    assert.equal(await ta.inputValue(), 'Draft caption');
+    await p.click('#crewPhotoClear');
+    await ta.fill('');
+    await p.click('#crewPhotoBtn');
+    const chooser = p.waitForEvent('filechooser');
+    await p.click('#browsePhoto');
+    await (await chooser).setFiles('public/icon-192.png');
+    await p.waitForSelector('#crewPhotoPending');
+    await p.click('#crewPhotoClear');
+    assert.equal(calls.length, 0);
+    if (process.env.CAPTURE_ONLY) {
+      assert.deepEqual(errors, []);
+      console.log(width, 'capture passed');
+      return;
+    }
     await p.click('.focusAsk');
     assert.match(await ta.inputValue(), /2026-12-15/);
     assert.equal(calls.length, 0);
@@ -459,7 +507,7 @@ async function test(browser, width) {
   }
 }
 (async () => {
-  const browser = await chromium.launch({ channel: 'chrome' });
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   try {
     for (const width of [1440, 390, 900]) await test(browser, width);
   } finally {

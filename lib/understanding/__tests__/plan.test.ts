@@ -1215,3 +1215,25 @@ describe('planUnderstanding: any other paper', () => {
     expect(reply).toContain('Reply OK to save this under Quotes');
   });
 });
+
+describe('photo review guardrails', () => {
+  it('flags a conflicting total even on a confident read without changing the printed amount', () => {
+    const invoice: Understanding = {
+      kind: 'invoice', confidence: 0.99, needsReview: [],
+      invoice: { vendorName: 'Example', invoiceNumber: null, invoiceDate: null, total: 99,
+        paymentStatus: 'unknown', lineItems: [{ description: 'Box', amount: 9 }] },
+    };
+    const [photo] = planUnderstanding(invoice, { ...ctx, source: 'photo' }).entries;
+    expect(photo.payload).toMatchObject({ amount: 99, needs_review: ['total'] });
+    expect(photo.lines.join(' ')).toContain('Please check: invoice total');
+    expect(planUnderstanding(invoice, { ...ctx, source: 'text' }).entries[0].payload.needs_review).toEqual([]);
+  });
+
+  it('flags only the figures present on each uncertain close, including a real zero', () => {
+    const plan = planUnderstanding({ kind: 'daily_close', confidence: 0.5, needsReview: [], reports: [
+      { storeHint: 'Rockaway', reportDate: null, cashSales: 0, payouts: [] },
+      { storeHint: 'Denville', reportDate: null, cardSales: 14, payouts: [] },
+    ] }, { ...ctx, source: 'photo' });
+    expect(plan.entries.map(e => [e.storeId, e.payload.needs_review])).toEqual([['S001',['cashSales']],['S002',['cardSales']]]);
+  });
+});

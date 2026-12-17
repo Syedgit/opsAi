@@ -63,3 +63,9 @@ WhatsApp owner status now checks the selected membership role in application cod
 Owner WhatsApp setup now checks server readiness before requesting a phone number. Local linking requires the real Meta app secret, channel ID and display number. Configuration alone does not verify webhook delivery.
 
 Scheduled Gmail scans use a 15-minute interval offset from task runs. Each business claims its scan window before delivery and routes private and group hits separately. Failed deliveries after a claim are not retried automatically. Production activation requires CRON_SECRET and a successful deployment.
+
+### December 17 · Chat capture
+Local changes add [camera, paste and browse](screenshots/capture/photo-options-390.png) and an [invoice example](screenshots/capture/invoice-hero-1440.png) on the landing page. Real phone hardware and live extraction accuracy remain unverified.
+
+### December 17 · Agent and OCR checks
+Local changes require fresh evidence for checked currency amounts, remove answer excerpts from rejection logs and flag uncertain financial photos before approval. Invalid invoice dates are cleared for review and impossible sticker dates are rejected. No deployment, production writes or live OCR evaluation.
